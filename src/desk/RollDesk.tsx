@@ -728,14 +728,6 @@ export const Desk = ({ show }: DeskProps) => {
                                     Choose a version to open its roll, or a copy under Sources.
                                 </Typography>
                             )}
-                            {currentVersion && selection.length === 0 && (
-                                <Typography variant='caption' color='text.secondary' sx={{ mt: 1, width: 300 }}>
-                                    Point at a command on the roll to see what its lane means, or
-                                    open the mark over an edit for its reasons. Click a slice of the
-                                    stemma to hold its edits in view. The legend (?) at the top
-                                    explains the drawing.
-                                </Typography>
-                            )}
                             {currentCopy && (
                                 <Typography variant='caption' color='text.secondary' sx={{ mt: 1, width: 300 }}>
                                     A copy is open. What is known of it is under Sources, behind its info button.
