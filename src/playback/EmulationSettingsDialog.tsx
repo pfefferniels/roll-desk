@@ -1,7 +1,7 @@
 import { Button, Dialog, DialogActions, DialogContent, DialogTitle, Divider, FormControl, FormHelperText, FormLabel, MenuItem, Select, Stack } from "@mui/material"
 import { Concept, mm, trackerBarOf, welteLicensee, welteT100, welteT98 } from "linked-rolls"
 import {
-    defaultWelteT100Options, InstrumentName, instrumentNameOf, instrumentNames,
+    InstrumentName, instrumentNameOf, instrumentNames,
     instruments, nuanceOf, PedalPreset, pedalPresetOf, pedalPresets, WelteT100Options
 } from "linked-rolls/welte-t100"
 import {
@@ -9,11 +9,11 @@ import {
     labelOf, nuanceOf as t98NuanceOf, WelteT98InstrumentName, WelteT98Options
 } from "linked-rolls/welte-t98"
 import {
-    defaultWelteLicenseeOptions, instruments as licenseeInstruments, WelteLicenseeOptions
+    instruments as licenseeInstruments, WelteLicenseeInstrumentName, WelteLicenseeOptions
 } from "linked-rolls/welte-licensee"
 import { useState } from "react"
 import { CommonFields, NumberField, Provenance } from "./EmulationFields"
-import { EmulationOptions } from "./reproducingSystems"
+import { defaultWelteLicenseeOptions, defaultWelteT100Options, EmulationOptions } from "./reproducingSystems"
 
 interface EmulationSettingsDialogProps {
     open: boolean
@@ -52,7 +52,9 @@ const PedalPresetField = ({ pedals, onChange }: {
 }
 
 const t100InstrumentLabel = (name: InstrumentName) => {
-    const { performer, title } = instruments[name].provenance
+    const instrument = instruments[name]
+    if ('regulation' in instrument) return `${name}: the consensus regulated to Welte’s Skalarolle T 100`
+    const { performer, title } = instrument.provenance
     return performer && title ? `${name}: ${performer}, ${title}` : `${name}: fitted across the six lined rolls`
 }
 
@@ -176,6 +178,16 @@ const T98Panel = ({ options, onChange }: {
     )
 }
 
+type LicenseeInstrument = WelteLicenseeInstrumentName['unfitted']
+
+const licenseeInstrumentNames = Object.keys(licenseeInstruments.unfitted) as LicenseeInstrument[]
+
+/** The T-100 instrument a Licensee plays on, by its Licensee name, if it is one of those on offer. */
+const licenseeInstrumentOf = (options: WelteLicenseeOptions): LicenseeInstrument | undefined => {
+    const name = instrumentNameOf(options.nuance)
+    return licenseeInstrumentNames.find(licensee => licensee === `welte-t100-${name}`)
+}
+
 const LicenseePanel = ({ options, onChange }: {
     options: WelteLicenseeOptions
     onChange: (options: WelteLicenseeOptions) => void
@@ -185,15 +197,21 @@ const LicenseePanel = ({ options, onChange }: {
         <Divider />
         <FormControl>
             <FormLabel>Instrument the nuancing constants were fitted as</FormLabel>
-            <Select value='welte-t100-consensus' size='small' disabled>
-                <MenuItem value='welte-t100-consensus'>
-                    unfitted: {Object.keys(licenseeInstruments.unfitted)[0]}
-                </MenuItem>
+            <Select
+                value={licenseeInstrumentOf(options) ?? ''}
+                size='small'
+                onChange={event =>
+                    onChange({ ...options, nuance: nuanceOf(licenseeInstruments.unfitted[event.target.value]) })}
+            >
+                {licenseeInstrumentNames.map(name => (
+                    <MenuItem key={name} value={name}>unfitted: {name}</MenuItem>
+                ))}
             </Select>
         </FormControl>
         <Provenance>
-            Nothing here was measured on a Licensee. These are the T-100 constants,
-            fitted across six Freiburg instruments, and the spool is Welte&#8217;s own,
+            Nothing here was measured on a Licensee. These are T-100 constants, the
+            consensus of six Freiburg instruments or that consensus regulated to
+            Welte&#8217;s Skalarolle T 100, and the spool is Welte&#8217;s own,
             carried over because Licensee rolls play at a range of paper speeds and
             no one figure belongs here. It sets no tempo of its own: a version plays
             at the tempo its copies state, and a re-cut that states none at the speed

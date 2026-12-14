@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { systemOf, track, welteLicensee, welteT100, welteT98 } from 'linked-rolls'
+import { instrumentNameOf, welteT100System } from 'linked-rolls/welte-t100'
+import { welteT98System } from 'linked-rolls/welte-t98'
 import { emulationOf, systemFor } from './reproducingSystems'
 
 describe('the machine a version is performed on', () => {
@@ -39,6 +41,20 @@ describe('the machine a version is performed on', () => {
     it('keeps each machine to its own bar', () => {
         expect(emulationOf(systemOf(welteT98))?.system.trackerBar.trackCount).toBe(98)
         expect(emulationOf(systemOf(welteT100))?.system.trackerBar.trackCount).toBe(100)
+    })
+
+    /**
+     * The library's default stays the consensus; the desk plays a red
+     * roll on the instrument regulated to Welte's Skalarolle unless the
+     * settings say otherwise, and the Licensee with it.
+     */
+    it('plays the T-100 and the Licensee on the regulated instrument unless told otherwise', () => {
+        expect(instrumentNameOf(welteT100System.defaultOptions.nuance)).toBe('consensus')
+        for (const bar of [welteT100, welteLicensee]) {
+            const options = emulationOf(systemOf(bar))?.options as typeof welteT100System.defaultOptions
+            expect(instrumentNameOf(options.nuance)).toBe('regulated')
+        }
+        expect(emulationOf(systemOf(welteT98))?.options).toBe(welteT98System.defaultOptions)
     })
 
     it('keeps each system to its own settings', () => {

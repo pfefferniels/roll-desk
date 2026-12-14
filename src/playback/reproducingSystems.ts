@@ -1,7 +1,7 @@
 import { Concept, Emulation, ReproducingSystem, systemIdOf, Track } from 'linked-rolls'
-import { VelocityMap, welteT100System } from 'linked-rolls/welte-t100'
+import { instruments, nuanceOf, VelocityMap, welteT100System, WelteT100Options } from 'linked-rolls/welte-t100'
 import { welteT98System } from 'linked-rolls/welte-t98'
-import { welteLicenseeSystem } from 'linked-rolls/welte-licensee'
+import { welteLicenseeSystem, WelteLicenseeOptions } from 'linked-rolls/welte-licensee'
 
 /**
  * What the desk needs of any system's settings, which is what the drawing
@@ -12,6 +12,24 @@ import { welteLicenseeSystem } from 'linked-rolls/welte-licensee'
 export type SharedOptions = { velocity: VelocityMap, division: Track }
 
 /**
+ * The T-100 the desk plays a red roll on unless the settings say
+ * otherwise: the consensus of the fitted instruments' nuance lines,
+ * regulated so that Welte's own control roll, the Skalarolle T 100,
+ * passes its controls on it. The library keeps the consensus as its
+ * default; the desk plays the instrument as Welte meant it to be set up.
+ */
+export const defaultWelteT100Options: WelteT100Options = {
+    ...welteT100System.defaultOptions,
+    nuance: nuanceOf(instruments.regulated)
+}
+
+/** The Licensee on the same T-100 constants, as everything else of it is the T-100's. */
+export const defaultWelteLicenseeOptions: WelteLicenseeOptions = {
+    ...welteLicenseeSystem.defaultOptions,
+    nuance: nuanceOf(instruments.regulated)
+}
+
+/**
  * The systems the desk can perform a version on.
  *
  * The library reaches each one through a subpath of its own, the
@@ -20,9 +38,9 @@ export type SharedOptions = { velocity: VelocityMap, division: Track }
  * system and this says which machine plays it.
  */
 const systems: ReproducingSystem<SharedOptions>[] = [
-    welteT100System,
+    { ...welteT100System, defaultOptions: defaultWelteT100Options },
     welteT98System,
-    welteLicenseeSystem
+    { ...welteLicenseeSystem, defaultOptions: defaultWelteLicenseeOptions }
 ]
 
 /** The system a version is coded for, or nothing where the desk has no machine for it. */
