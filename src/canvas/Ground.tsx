@@ -33,13 +33,18 @@ const RangeMarker = ({ span }: { span: RollRange }) => {
 export const Ground = ({
     x, y, width, height,
 }: { x: number; y: number; width: number; height: number; }) => {
-    const { range, setRange } = useSelection();
+    const { range, setRange, setPosition } = useSelection();
     const { zoom } = usePinchZoom();
 
     const svgRef = useRef<SVGRectElement>(null);
 
     // Playback covers the whole roll where no range is set, so a click clears it.
-    const drag = useRollDrag(svgRef, drag => setRange(spanDragged(drag, zoom)));
+    // A range drawn takes the place of where the ruler had playback begin.
+    const drag = useRollDrag(svgRef, drag => {
+        const span = spanDragged(drag, zoom);
+        setRange(span);
+        if (span) setPosition(undefined);
+    });
 
     const marked = drag ? spanDragged(drag, zoom) : range;
 

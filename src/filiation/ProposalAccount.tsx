@@ -24,7 +24,7 @@ const OwnSelection = ({ children }: { children: ReactNode }) => {
     const [pointed, setPointed] = useState<HeldMotivation>()
 
     return (
-        <SelectionContext.Provider value={{ selection: nothingSelected, setSelection: ignore, setRange: ignore, pointed, setPointed }}>
+        <SelectionContext.Provider value={{ selection: nothingSelected, setSelection: ignore, setRange: ignore, setPosition: ignore, pointed, setPointed }}>
             {children}
         </SelectionContext.Provider>
     )

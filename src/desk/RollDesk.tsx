@@ -2,7 +2,7 @@
 
 import { AppBar, Badge, Box, Button, IconButton, Paper, Slider, Stack, Tab, Tabs, Toolbar, Tooltip, Typography, useMediaQuery, useTheme } from "@mui/material"
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react"
-import { HorizontalSpan, VerticalSpan, barOf, carriageProblems, constraintProblems, milliseconds, mm, scale, trackerBarOf, isCommand, welteT100, symbolIn, symbolsIn, TrackRole } from 'linked-rolls'
+import { HorizontalSpan, VerticalSpan, barOf, carriageProblems, constraintProblems, milliseconds, Millimeters, mm, scale, trackerBarOf, isCommand, welteT100, symbolIn, symbolsIn, TrackRole } from 'linked-rolls'
 import { useLocation, useNavigate } from "react-router-dom"
 import { onsetToMiddleOf, spotlight, spotlightWhenDrawn } from "./spotlight"
 import { deskPath, entityOfPath, idNamed, idOfMark, linkTarget, LinkTarget, titlePath } from "../edition/addresses"
@@ -49,6 +49,7 @@ import { RollRange, SelectionContext } from "./SelectionContext"
 import { EditionContext, emptyEdition } from "../edition/EditionContext"
 import { usePiano } from "react-pianosound"
 import { usePlayback } from "../playback/usePlayback"
+import { playbackScope } from "../playback/playbackScope"
 import { useHotkeys } from "react-hotkeys-hook"
 import { goesToAnOverlay } from "./goesToAnOverlay"
 import { activatesItsTarget } from "./activatesItsTarget"
@@ -186,6 +187,7 @@ export const Desk = ({ show }: DeskProps) => {
 
     const [selection, setSelection] = useState<UserSelection[]>([])
     const [range, setRange] = useState<RollRange>()
+    const [position, setPosition] = useState<Millimeters>()
     const [pointed, setPointed] = useState<HeldMotivation>()
 
     const [currentCopyId, setCurrentCopyId] = useState<string>()
@@ -357,18 +359,14 @@ export const Desk = ({ show }: DeskProps) => {
         return spotlightWhenDrawn(pendingSpotlight, () => setPendingSpotlight(undefined))
     }, [pendingSpotlight, currentVersionId, currentCopyId])
 
-    const playVersion = () => {
+    /** Performs the version open over `scope`, or over the whole roll where there is none. */
+    const perform = (scope: RollRange | undefined) => {
         if (!currentVersion || !edition) return
-
-        if (isPlaying) {
-            stop()
-            return
-        }
 
         const emulation = emulationOf(currentVersion.system, emulationOptions)
         if (!emulation) return
 
-        emulation.emulateVersion(currentVersion, edition, { range, skipToFirstNote: true })
+        emulation.emulateVersion(currentVersion, edition, { range: scope, skipToFirstNote: true })
 
         // The view follows where the roll is being read, not the middle of what sounds.
         const follow = viewport ? onsetToMiddleOf(viewport) : undefined
@@ -379,6 +377,30 @@ export const Desk = ({ show }: DeskProps) => {
             spotlight(e.text, playbackMark, follow)
         })
         started(schedule)
+    }
+
+    const playVersion = () => {
+        if (isPlaying) {
+            stop()
+            return
+        }
+
+        perform(playbackScope(range, position, length))
+    }
+
+    /**
+     * Places where playback begins, which lets go of a range. Placed while
+     * the roll sounds, it takes playback there.
+     */
+    const placePlayback = (at: Millimeters | undefined) => {
+        setPosition(at)
+        if (at === undefined) return
+
+        setRange(undefined)
+        if (isPlaying) {
+            stop()
+            perform(playbackScope(undefined, at, length))
+        }
     }
 
     useHotkeys(['space'], (_, handler) => {
@@ -604,7 +626,7 @@ export const Desk = ({ show }: DeskProps) => {
         </AppBar>)
 
     return (
-        <SelectionContext.Provider value={{ selection, setSelection, range, setRange, pointed, setPointed }}>
+        <SelectionContext.Provider value={{ selection, setSelection, range, setRange, position, setPosition: placePlayback, pointed, setPointed }}>
         <OpenContext.Provider value={openFromAccount}>
             {viewOnly ? viewControl : toolbar}
 

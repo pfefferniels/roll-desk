@@ -14,6 +14,13 @@ interface SelectionContextProps<T extends UserSelection = UserSelection> {
     setRange: Dispatch<SetStateAction<RollRange | undefined>>;
 
     /**
+     * Where playback begins where no range is set, as a click on the
+     * ruler places it. Placed while the roll sounds, it takes playback there.
+     */
+    position?: Millimeters;
+    setPosition: (position: Millimeters | undefined) => void;
+
+    /**
      * The motivation the pointer or the keyboard rests on, on its slice or
      * on one of its edits. It is in focus while they rest there, ahead of
      * a motivation held in the selection, which comes back once they move
@@ -28,6 +35,8 @@ export const SelectionContext = createContext<SelectionContextProps>({
     setSelection: (() => { }),
     range: undefined,
     setRange: (() => { }),
+    position: undefined,
+    setPosition: (() => { }),
     pointed: undefined,
     setPointed: (() => { })
 });
@@ -43,7 +52,7 @@ export const SelectionContext = createContext<SelectionContextProps>({
 export function useSelection<T extends UserSelection = UserSelection>(
     filter?: (item: UserSelection) => item is T
 ): SelectionContextProps<T> {
-    const { selection, setSelection, range, setRange, pointed, setPointed } = useContext(SelectionContext);
+    const { selection, setSelection, range, setRange, position, setPosition, pointed, setPointed } = useContext(SelectionContext);
 
     // Without a filter there is nothing for T to be inferred from, so it
     // is the whole selection and the assertion holds.
@@ -66,6 +75,8 @@ export function useSelection<T extends UserSelection = UserSelection>(
         setSelection: setNarrowed,
         range,
         setRange,
+        position,
+        setPosition,
         pointed,
         setPointed
     };
