@@ -1,5 +1,5 @@
 import { useContext, useEffect, useState } from "react"
-import { ContentCopy, FormatQuote } from "@mui/icons-material"
+import { Close, ContentCopy, FormatQuote } from "@mui/icons-material"
 import { Box, Dialog, DialogContent, DialogTitle, IconButton, Stack, Tooltip, Typography } from "@mui/material"
 import { EditionContext } from "../edition/EditionContext"
 import { referenceOf, shortPathOf } from "../edition/addresses"
@@ -86,7 +86,14 @@ export const Cite = ({ entity }: CiteProps) => {
 
             {citation && (
                 <Dialog open={open} onClose={() => setOpen(false)} fullWidth maxWidth='sm'>
-                    <DialogTitle>Suggested citation</DialogTitle>
+                    <DialogTitle sx={{ paddingRight: 6 }}>Suggested citation</DialogTitle>
+                    <IconButton
+                        aria-label='Close'
+                        onClick={() => setOpen(false)}
+                        sx={{ position: 'absolute', right: 8, top: 8, color: 'text.secondary' }}
+                    >
+                        <Close />
+                    </IconButton>
                     <DialogContent>
                         <Stack spacing={2}>
                             {languages.map(({ language, label }) => {
