@@ -14,7 +14,7 @@ export interface RollImageParser {
     /** 1 once the row written is taken, 0 if not. */
     _rip_load_row: (row: number) => number
     /** The analysis as JSON, or 0 if it failed. */
-    _rip_analyse: (rollType: number, aspect: number) => number
+    _rip_analyse: (rollType: number, aspect: number, dpi: number) => number
     _rip_error: () => number
     _rip_end: () => void
 }
@@ -41,6 +41,8 @@ export interface AnalysisOptions {
     threshold?: number
     /** The widest a hole may be against its length before it is torn paper, as tiff2holes's --aspect. */
     aspect?: number
+    /** The resolution of the scan along the roll, as tiff2holes's --dpi; Stanford's scanner gives 300.25. */
+    dpi?: number
     onProgress?: (progress: AnalysisProgress) => void
 }
 
@@ -55,7 +57,7 @@ export type AnalysisProgress =
 export const analyseGreenChannel = async (
     channel: GreenChannel,
     create: CreateRollImageParser,
-    { system, threshold = 249, aspect = 1.25, onProgress }: AnalysisOptions
+    { system, threshold = 249, aspect = 1.25, dpi = 300.25, onProgress }: AnalysisOptions
 ): Promise<HoleAnalysis> => {
     const rollType = ROLL_TYPES[system]
     if (rollType === undefined) throw new Error(`The parser reads no rolls cut for ${system}.`)
@@ -79,7 +81,7 @@ export const analyseGreenChannel = async (
             }
             onProgress?.({ stage: 'reading', rows: band.row + band.height, of: channel.rows })
         }
-        return JSON.parse(parser.UTF8ToString(parser._rip_analyse(rollType, aspect) || failed())) as HoleAnalysis
+        return JSON.parse(parser.UTF8ToString(parser._rip_analyse(rollType, aspect, dpi) || failed())) as HoleAnalysis
     }
     finally {
         parser._rip_end()

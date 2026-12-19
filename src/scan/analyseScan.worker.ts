@@ -21,6 +21,7 @@ self.onmessage = async ({ data: request }: MessageEvent<ScanAnalysisRequest>) =>
             system: request.system,
             threshold: request.threshold,
             aspect: request.aspect,
+            dpi: request.dpi,
             onProgress: progress => reply({ type: 'progress', progress })
         })
         reply({ type: 'done', analysis, seconds: (performance.now() - started) / 1000 })

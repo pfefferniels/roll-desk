@@ -11,6 +11,7 @@ export interface ScanAnalysisRequest {
     system: string
     threshold?: number
     aspect?: number
+    dpi?: number
 }
 
 export type ScanAnalysisReply =
