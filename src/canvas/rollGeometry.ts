@@ -211,3 +211,69 @@ export const evenGeometry = (height: Svg, bar: TrackerBar): RollGeometry => {
     const lane = scale(height, 1 / bar.trackCount)
     return rollGeometry(lanesOf(lane, lane), svg(0), bar)
 }
+
+/** How a block of the drawing is moved across the roll: `y` is drawn at `factor · y + offset`. */
+export interface Stretch {
+    factor: number
+    offset: Svg
+}
+
+const unstretched: Stretch = { factor: 1, offset: svg(0) }
+
+const stretch = ({ factor, offset }: Stretch, y: Svg): Svg => add(scale(y, factor), offset)
+
+/**
+ * The same drawing with each block of the bar stretched and moved across
+ * the roll on its own, as the scan of a copy lies while it is not yet
+ * wholly cut into the lanes. Along the roll nothing moves. A block given
+ * no stretch stays where it is.
+ */
+export const stretchedAcross = (
+    geometry: RollGeometry,
+    stretchOf: (area: TrackArea) => Stretch | undefined
+): RollGeometry => {
+    const blockOf = (position: Track) =>
+        geometry.areas.find(area => position >= area.from && position <= area.to)
+
+    const stretchAt = (position: Track): Stretch => {
+        const area = blockOf(position)
+        return (area && stretchOf(area)) ?? unstretched
+    }
+
+    const areaBand = (area: TrackArea): Band => {
+        const band = geometry.areaBand(area)
+        const by = stretchOf(area) ?? unstretched
+        return { y: stretch(by, band.y), height: scale(band.height, by.factor) }
+    }
+
+    const laneHeight = (position: Track) =>
+        scale(geometry.laneHeight(position), stretchAt(position).factor)
+
+    const yToTrack = (y: Svg): Track | 'gap' => {
+        for (const area of geometry.areas) {
+            const band = areaBand(area)
+            if (y < band.y || y >= add(band.y, band.height)) continue
+            const below = Math.floor(subtract(y, band.y) / laneHeight(area.from))
+            return track(Math.max(area.from, area.to - below))
+        }
+        return 'gap'
+    }
+
+    const bandOf = (span: Pick<VerticalSpan, 'from' | 'to'>): Band => {
+        const { from, to = from } = span
+        const [lower, upper] = from <= to ? [from, to] : [to, from]
+        const band = geometry.bandOf(span)
+        const top = stretch(stretchAt(upper), band.y)
+        const bottom = stretch(stretchAt(lower), add(band.y, band.height))
+        return { y: top, height: subtract(bottom, top) }
+    }
+
+    return {
+        ...geometry,
+        trackToY: position => stretch(stretchAt(position), geometry.trackToY(position)),
+        laneHeight,
+        yToTrack,
+        bandOf,
+        areaBand
+    }
+}

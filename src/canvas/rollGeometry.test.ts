@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { atLeastVisible, evenGeometry, lanesOf, RollGeometry, rollGeometry } from './rollGeometry'
+import { atLeastVisible, evenGeometry, lanesOf, RollGeometry, rollGeometry, stretchedAcross } from './rollGeometry'
 import { add, scale, subtract, track, TrackerBar, welteLicensee, welteT100, welteT98 } from 'linked-rolls'
 import { svg } from './units'
 
@@ -178,5 +178,46 @@ describe('a box drawn too small to see', () => {
     it('leaves a box that is already there alone', () => {
         const box = { x: svg(3), y: svg(4), width: svg(8), height: svg(2) }
         expect(atLeastVisible(box)).toEqual(box)
+    })
+})
+
+describe('stretching the blocks across the roll', () => {
+    // Halved and moved down, the keyboard keeps clear of the blocks on
+    // either side, as the strips of a scan do.
+    const halved = stretchedAcross(geometry, area =>
+        area.role === 'note' ? { factor: 0.5, offset: svg(60) } : undefined)
+    const unchanged = stretchedAcross(geometry, () => undefined)
+    const note = allTracks.find(position => geometry.roleOf(position) === 'note') ?? track(1)
+
+    it('leaves a drawing given no stretch as it was', () => {
+        expect(allTracks.map(unchanged.trackToY)).toEqual(allTracks.map(geometry.trackToY))
+        const ys = Array.from({ length: 200 }, (_, i) => svg(i * geometry.height / 200))
+        expect(ys.map(unchanged.yToTrack)).toEqual(ys.map(geometry.yToTrack))
+    })
+
+    it('moves and scales the lanes of a stretched block', () => {
+        expect(halved.trackToY(note)).toBeCloseTo(0.5 * geometry.trackToY(note) + 60, 9)
+        expect(halved.laneHeight(note)).toBeCloseTo(0.5 * geometry.laneHeight(note), 9)
+    })
+
+    it('finds each track where it is now drawn', () => {
+        const middles = allTracks.map(position =>
+            svg(halved.trackToY(position) + halved.laneHeight(position) / 2))
+        expect(middles.map(halved.yToTrack)).toEqual(allTracks)
+    })
+
+    it('spans a band across blocks from the top of the upper to the bottom of the lower', () => {
+        const [bass, , treble] = geometry.areas
+        if (!bass || !treble) throw new Error('the bar has three blocks')
+        const band = halved.bandOf({ from: bass.from, to: treble.to })
+        expect(band.y).toBeCloseTo(halved.trackToY(treble.to), 9)
+        expect(band.y + band.height)
+            .toBeCloseTo(halved.trackToY(bass.from) + halved.laneHeight(bass.from), 9)
+    })
+
+    it('stretches the band of a whole block with its lanes', () => {
+        const block = geometry.areas.find(area => area.role === 'note')
+        if (!block) throw new Error('the bar has a keyboard')
+        expect(halved.areaBand(block)).toEqual(halved.bandOf({ from: block.from, to: block.to }))
     })
 })

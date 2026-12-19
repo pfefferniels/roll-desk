@@ -119,6 +119,21 @@ export const PinchZoomProvider: React.FC<PinchZoomProviderProps> = ({
     );
 };
 
+/**
+ * Draws its children on the same roll laid out otherwise across it, as
+ * `geometry` has it; along the roll nothing changes.
+ */
+export const Relaid = ({ geometry, children }: { geometry: RollGeometry, children: ReactNode }) => {
+    const outer = useContext(PinchZoomContext)
+    const value = useMemo(() => ({ ...outer, ...geometry }), [outer, geometry])
+
+    return (
+        <PinchZoomContext.Provider value={value}>
+            {children}
+        </PinchZoomContext.Provider>
+    )
+}
+
 export const usePinchZoom = () => {
     const context = useContext(PinchZoomContext);
     if (!context) {

@@ -91,6 +91,22 @@ export const betweenPlacements = (
     perColumn: between(from.perColumn, to.perColumn, progress)
 })
 
+/** The run of columns `progress` of the way from one to the other. */
+export const betweenColumns = (
+    from: ScanColumns,
+    to: ScanColumns,
+    progress: number
+): ScanColumns => ({
+    from: between(from.from, to.from, progress),
+    to: between(from.to, to.to, progress)
+})
+
+/** The band a run of columns is drawn across. */
+export const bandOfColumns = (placement: ScanPlacement, columns: ScanColumns): Band => ({
+    y: subtract(placement.y0, reachOf(placement.perColumn, columns.to)),
+    height: reachOf(placement.perColumn, subtract(columns.to, columns.from))
+})
+
 /** The box `progress` of the way from one to the other. */
 export const betweenBoxes = (from: Box, to: Box, progress: number): Box => ({
     x: between(from.x, to.x, progress),

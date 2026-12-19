@@ -1,8 +1,10 @@
 import {
     featuresMadeBy, featuresOf, FeatureOrPatch, mm, Patch, Path, RollCopy, WithId, Writing, pathIn
 } from "linked-rolls";
-import { usePinchZoom } from "../canvas/usePinchZoom.tsx";
-import { boxOf } from "../canvas/rollGeometry.ts";
+import { Relaid, usePinchZoom } from "../canvas/usePinchZoom.tsx";
+import { Box, boxOf, stretchedAcross } from "../canvas/rollGeometry.ts";
+import { OnTop } from "../canvas/OnTop.tsx";
+import { FeatureRings } from "../canvas/Selection.tsx";
 import { useContext, useMemo, useRef } from "react";
 import { RollGrid } from "./RollGrid.tsx";
 import { Cursor } from "../canvas/Cursor.tsx";
@@ -15,6 +17,7 @@ import { Facsimile, useImageService } from "./Facsimile.tsx";
 import { handOn, showingThrough, white } from "./laterHand.ts";
 import { usePaperColour } from "./usePaperColour.ts";
 import { FacsimileBlend, transcriptionTakesPointer } from "./facsimileBlend.ts";
+import { scanLayoutOf, stretchOf } from "./scanStrips.ts";
 import { WrittenText } from "./WrittenText.tsx";
 import { enclosedBy, featureAt } from "../copy/picking.ts";
 
@@ -68,6 +71,20 @@ export const CopyFacsimile = ({
         [paper, blend.facsimile]
     )
 
+    const scanLayout = useMemo(
+        () => service && scanLayoutOf(copy, service, geometry, blend.layout),
+        [copy, service, geometry, blend.layout]
+    )
+
+    // Until the scan is wholly cut into the lanes, what is drawn over it
+    // is moved with it, block by block, so that each hole stays on the
+    // hole the scan shows.
+    const laid = useMemo(() => {
+        if (!scanLayout || blend.layout === 1) return geometry
+        const stretches = new Map(scanLayout.strips.map(strip => [strip.area.role, stretchOf(strip)]))
+        return stretchedAcross(geometry, area => stretches.get(area.role))
+    }, [scanLayout, geometry, blend.layout])
+
     const features = useMemo(
         () => featuresOf(copy).toSorted((a, b) => layerOrder[a.type] - layerOrder[b.type]),
         [copy]
@@ -101,54 +118,71 @@ export const CopyFacsimile = ({
                 </filter>
             </defs>
 
-            <Facsimile copy={copy} service={service} blend={blend} />
+            <Facsimile copy={copy} service={service} layout={scanLayout} opacity={blend.facsimile} />
 
             {drag && <Cursor at={drag.to} />}
 
-            <g
-                className="transcription"
-                ref={surface}
-                opacity={blend.transcription}
-                pointerEvents={transcriptionTakesPointer(blend) ? 'auto' : 'none'}
-            >
-                {active && (
-                    <RollGrid
-                        selectionMode={active}
-                        surface={surface}
-                        onBand={(band, additive) => onBand(band, enclosedBy(band, features), additive)}
-                        onPoint={(place, additive) => {
-                            // A press anywhere on the copy may become a band, so
-                            // what a click lands on is found here, a short hole
-                            // within a few pixels.
-                            const hit = featureAt(place, features, mm(hitHeight / pixelsPerMillimetre))
-                            if (hit) onPick(hit, additive)
-                            else if (!additive) onClear()
-                        }}
-                        width={geometry.translateX(geometry.rollLength)}
-                    />
-                )}
-
-                {features.map(feature => {
-                    const path = edition && pathIn(edition, feature.id)
-                    const later = madeLater.has(feature.id)
-                    return (
-                        <Feature
-                            key={feature.id}
-                            feature={feature}
-                            conditionPath={path && [...path, 'condition']}
-                            color={later ? hand.colour : color}
-                            halo={later ? hand.halo : undefined}
+            <Relaid geometry={laid}>
+                <g
+                    className="transcription"
+                    ref={surface}
+                    opacity={blend.transcription}
+                    pointerEvents={transcriptionTakesPointer(blend) ? 'auto' : 'none'}
+                >
+                    {active && (
+                        <RollGrid
+                            selectionMode={active}
+                            surface={surface}
+                            onBand={(band, additive) => onBand(band, enclosedBy(band, features), additive)}
+                            onPoint={(place, additive) => {
+                                // A press anywhere on the copy may become a band, so
+                                // what a click lands on is found here, a short hole
+                                // within a few pixels.
+                                const hit = featureAt(place, features, mm(hitHeight / pixelsPerMillimetre))
+                                if (hit) onPick(hit, additive)
+                                else if (!additive) onClear()
+                            }}
+                            width={geometry.translateX(geometry.rollLength)}
                         />
-                    )
-                })}
+                    )}
 
-                <Modifications copy={copy} hand={hand} />
+                    {features.map(feature => {
+                        const path = edition && pathIn(edition, feature.id)
+                        const later = madeLater.has(feature.id)
+                        return (
+                            <Feature
+                                key={feature.id}
+                                feature={feature}
+                                conditionPath={path && [...path, 'condition']}
+                                color={later ? hand.colour : color}
+                                outline={later ? hand.colour : outlineColour}
+                                punches={blend.punches}
+                                halo={later ? hand.halo : undefined}
+                            />
+                        )
+                    })}
 
-                <KeyboardDivision />
-            </g>
+                    <Modifications copy={copy} hand={hand} />
+
+                    <KeyboardDivision />
+                </g>
+
+                <OnTop>
+                    <FeatureRings />
+                </OnTop>
+            </Relaid>
         </g>
     );
 };
+
+/**
+ * The colour a hole of the punching is outlined in over the scan: light,
+ * round the dark the scan shows through the hole.
+ */
+const outlineColour = 'white'
+
+/** How wide the line round a hole is, in screen pixels. */
+const outlineWidth = 1
 
 /**
  * Welte divides the keyboard between f♯ and g (Betriebsanleitung p. 7),
@@ -184,19 +218,23 @@ interface FeatureProps<FeatureType extends FeatureOrPatch = FeatureOrPatch> {
     /** Clicks on the copy are found by where they land, see `featureAt`; a feature takes none itself. */
     onClick?: React.MouseEventHandler;
     color: string;
+    /** The colour a hole is outlined in, where the scan shows it. */
+    outline: string;
+    /** How far a hole is drawn as punched rather than outlined, see `FacsimileBlend`. */
+    punches: number;
     /** The edge set round what is written, where it must read on any ground. */
     halo?: string;
 }
 
-const Feature = ({ feature, conditionPath, onClick, color, halo }: FeatureProps) => {
+const Feature = ({ feature, conditionPath, onClick, color, outline, punches, halo }: FeatureProps) => {
     const { x, y } = boxOf(feature, usePinchZoom());
 
     return (
         <g className="feature">
             {(feature.type === 'Patch') && <PatchFeature feature={feature} color={color} halo={halo} onClick={onClick} />}
             {feature.type === 'Writing' && <WritingFeature feature={feature} color={color} halo={halo} onClick={onClick} />}
-            {(feature.type === 'HoleChain') && <HoleChainFeature feature={feature} color={color} onClick={onClick} />}
-            {(feature.type === 'Mark') && <MarkFeature feature={feature} color={color} onClick={onClick} />}
+            {(feature.type === 'HoleChain') && <HoleChainFeature feature={feature} color={color} outline={outline} punches={punches} onClick={onClick} />}
+            {(feature.type === 'Mark') && <MarkFeature feature={feature} onClick={onClick} />}
 
             {(feature.condition && conditionPath) && (
                 <foreignObject
@@ -218,7 +256,10 @@ const Feature = ({ feature, conditionPath, onClick, color, halo }: FeatureProps)
     );
 }
 
-const PatchFeature = ({ feature, color, halo }: FeatureProps<Patch>) => {
+type DrawnProps<FeatureType extends FeatureOrPatch = FeatureOrPatch> =
+    Pick<FeatureProps<FeatureType>, 'feature' | 'onClick' | 'color' | 'halo'>
+
+const PatchFeature = ({ feature, color, halo }: DrawnProps<Patch>) => {
     const { x, y, width, height } = boxOf(feature, usePinchZoom());
 
     return (
@@ -261,7 +302,7 @@ const PatchFeature = ({ feature, color, halo }: FeatureProps<Patch>) => {
 const angleOf = (writing: Pick<Writing, 'rotation'>) =>
     90 + Number(writing.rotation?.value ?? 0)
 
-const WritingFeature = ({ feature, color, halo }: FeatureProps<Writing>) => (
+const WritingFeature = ({ feature, color, halo }: DrawnProps<Writing>) => (
     <WrittenText
         id={feature.id}
         box={boxOf(feature, usePinchZoom())}
@@ -275,18 +316,52 @@ const WritingFeature = ({ feature, color, halo }: FeatureProps<Writing>) => (
 /** How high the area that answers a click on a chain of holes is at least, in screen pixels. */
 const hitHeight = 8
 
-const HoleChainFeature = ({ feature, onClick, color }: FeatureProps) => {
+/**
+ * A line round a hole, just outside it, so that the hole the scan shows
+ * stays whole within it; its ends are as round as a hole's.
+ */
+const HoleOutline = ({ x, y, width, height, color, opacity }: Box & { color: string, opacity: number }) => {
+    const box = {
+        x: x - outlineWidth / 2,
+        y: y - outlineWidth / 2,
+        width: width + outlineWidth,
+        height: height + outlineWidth
+    }
+    return (
+        <rect
+            {...box}
+            rx={Math.min(box.width, box.height) / 2}
+            fill='none'
+            stroke={color}
+            strokeWidth={outlineWidth}
+            opacity={opacity}
+            pointerEvents='none'
+        />
+    )
+}
+
+/**
+ * A hole, or a chain of them, outlined over the scan and drawn as
+ * punched once the scan is gone, the one fading into the other.
+ */
+const HoleChainFeature = ({ feature, onClick, color, outline, punches }: Omit<FeatureProps, 'halo'>) => {
     const geometry = usePinchZoom();
 
     const isExpression = geometry.roleOf(feature.vertical.from)?.includes('expression')
-    const { x, y, width, height } = boxOf(feature, geometry);
+    const box = boxOf(feature, geometry);
+    const { x, y, width, height } = box;
+
+    const outlined = punches < 1 && <HoleOutline {...box} color={outline} opacity={1 - punches} />
 
     if (isExpression) {
         // A short hole is a few pixels wide; a clear box round it answers a click as well.
         const wide = Math.max(width, hitHeight)
         return (
-            <g>
-                <rect className='selectable' x={x} y={y} width={width} height={height} fill={color} id={feature.id} onClick={onClick} />
+            <g id={feature.id}>
+                {outlined}
+                {punches > 0 && (
+                    <rect className='selectable' x={x} y={y} width={width} height={height} fill={color} opacity={punches} onClick={onClick} />
+                )}
                 <rect
                     className='hitArea'
                     x={x + width / 2 - wide / 2}
@@ -306,20 +381,23 @@ const HoleChainFeature = ({ feature, onClick, color }: FeatureProps) => {
     // so a clear box round the chain, a track or more high, answers it.
     const reach = Math.max(height, hitHeight)
     return (
-        <g>
-            <line
-                className='selectable'
-                x1={x + height / 2}
-                y1={y + height / 2}
-                x2={x + width - height / 2}
-                y2={y + height / 2}
-                stroke={color}
-                strokeWidth={height}
-                strokeLinecap="round"
-                strokeDasharray={`2 4`}
-                id={feature.id}
-                onClick={onClick}
-            />
+        <g id={feature.id}>
+            {outlined}
+            {punches > 0 && (
+                <line
+                    className='selectable'
+                    x1={x + height / 2}
+                    y1={y + height / 2}
+                    x2={x + width - height / 2}
+                    y2={y + height / 2}
+                    stroke={color}
+                    strokeWidth={height}
+                    strokeLinecap="round"
+                    strokeDasharray={`2 4`}
+                    opacity={punches}
+                    onClick={onClick}
+                />
+            )}
             <rect
                 className='hitArea'
                 x={x}
@@ -336,7 +414,7 @@ const HoleChainFeature = ({ feature, onClick, color }: FeatureProps) => {
     );
 }
 
-const MarkFeature = ({ feature, onClick }: FeatureProps) => {
+const MarkFeature = ({ feature, onClick }: Pick<FeatureProps, 'feature' | 'onClick'>) => {
     const { x, y, width } = boxOf(feature, usePinchZoom());
 
     if (!feature.depiction) return null;
