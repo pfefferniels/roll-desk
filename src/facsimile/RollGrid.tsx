@@ -140,7 +140,16 @@ export const RollGrid = ({
  * The scans are stored rotated, so the region's first pair of numbers
  * is the vertical extent of the selection.
  */
-export const selectionAsIIIFLink = (selection: EventDimension, copy: RollCopy) => {
+/** A rectangle of the scan, in its pixels: columns across the roll, rows along it. */
+export interface ScanRegion {
+    x: number
+    y: number
+    width: number
+    height: number
+}
+
+/** The part of the scan an area of the roll lies on, where the copy's calibration knows it. */
+export const scanRegionOf = (selection: EventDimension, copy: RollCopy): ScanRegion | undefined => {
     const calibration = drawableCalibrationOf(copy)
     if (!calibration) return undefined
 
@@ -156,9 +165,18 @@ export const selectionAsIIIFLink = (selection: EventDimension, copy: RollCopy) =
         calibration
     )
 
-    const region = [columns.from, x1, columns.width, x2 - x1]
-        .map(value => Math.floor(value))
-        .join(',')
+    return {
+        x: Math.floor(columns.from),
+        y: Math.floor(Math.min(x1, x2)),
+        width: Math.floor(columns.width),
+        height: Math.floor(Math.abs(x2 - x1))
+    }
+}
 
-    return `${copy.scan}/${region}/full/0/default.jpg`
+export const selectionAsIIIFLink = (selection: EventDimension, copy: RollCopy) => {
+    const region = scanRegionOf(selection, copy)
+    if (!region) return undefined
+
+    const { x, y, width, height } = region
+    return `${copy.scan}/${x},${y},${width},${height}/full/0/default.jpg`
 }

@@ -12,6 +12,13 @@ export interface FacsimileBlend {
 
     /** How far the scan is cut into the lanes of the tracker bar. */
     layout: number
+
+    /**
+     * How far the holes are drawn as the punches that made them rather
+     * than outlined. A drawn punch would cover the hole the scan shows,
+     * so the punches come in only as the scan goes.
+     */
+    punches: number
 }
 
 /**
@@ -29,11 +36,13 @@ const clamped = (position: number) => Math.min(1, Math.max(0, position))
  */
 export const blendAt = (position: number): FacsimileBlend => {
     const t = clamped(position)
+    const facsimile = Math.min(1, 2 * (1 - t))
 
     return {
-        facsimile: Math.min(1, 2 * (1 - t)),
+        facsimile,
         transcription: Math.min(1, 2 * t),
-        layout: Math.min(1, 2 * t)
+        layout: Math.min(1, 2 * t),
+        punches: 1 - facsimile
     }
 }
 

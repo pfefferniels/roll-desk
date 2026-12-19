@@ -10,9 +10,50 @@ const ringGap = 3
 /** The colour of the selection, as the glow has it. */
 const selected = '#7d26cd'
 
+/**
+ * A ring round each feature of a copy that is selected. A glow alone is
+ * lost on a dark scan: a ring, white under the colour, reads on any
+ * ground. It is drawn by the copy, in the layout its features are drawn
+ * in, which follows the scan while the scan is not yet cut into lanes.
+ *
+ * A feature answers a click itself, Shift, Ctrl or ⌘ taking it out of
+ * the selection, so its ring lets the pointer through to it.
+ */
+export const FeatureRings = () => {
+    const { selection } = useSelection();
+    const translation = usePinchZoom();
+
+    return (
+        <g className="selection">
+            {selection.filter(isRollFeature).map(feature => {
+                const { x, y, width, height } = atLeastVisible(boxOf(feature, translation))
+                const ring = {
+                    x: x - ringGap,
+                    y: y - ringGap,
+                    width: width + 2 * ringGap,
+                    height: height + 2 * ringGap,
+                    rx: ringGap,
+                    fill: 'none',
+                    pointerEvents: 'none'
+                } as const
+                return (
+                    <g key={`selected_${feature.id}`} className="selectedFeature" data-selected={feature.id}>
+                        <rect {...ring} stroke="white" strokeWidth={3.5} />
+                        <rect {...ring} stroke={selected} strokeWidth={1.75} />
+                    </g>
+                )
+            })}
+        </g>
+    )
+}
+
+/**
+ * A glow over each symbol of a version that is selected, taken out of
+ * the selection by a click on it. Features of a copy are ringed by the
+ * copy, see `FeatureRings`.
+ */
 export const SelectionFilter = () => {
     const { selection, setSelection } = useSelection();
-    const translation = usePinchZoom();
 
     const remove = (item: UserSelection) => {
         setSelection(selection.filter(x => x !== item));
@@ -21,31 +62,8 @@ export const SelectionFilter = () => {
     return (
         <g className="selection">
             {selection.map((item, i) => {
+                if (isRollFeature(item)) return null
                 const id = 'id' in item ? item.id : `selection_${i}`;
-                // A feature of a copy answers a click itself, Shift, Ctrl or ⌘
-                // taking it out of the selection, so its ring lets the pointer
-                // through to it; a symbol of a version is taken out by a click
-                // on its glow.
-                if (isRollFeature(item)) {
-                    // A glow alone is lost on a dark scan: a ring, white under
-                    // the colour, reads on any ground.
-                    const { x, y, width, height } = atLeastVisible(boxOf(item, translation))
-                    const ring = {
-                        x: x - ringGap,
-                        y: y - ringGap,
-                        width: width + 2 * ringGap,
-                        height: height + 2 * ringGap,
-                        rx: ringGap,
-                        fill: 'none',
-                        pointerEvents: 'none'
-                    } as const
-                    return (
-                        <g key={`selected_${id}`} className="selectedFeature" data-selected={id}>
-                            <rect {...ring} stroke="white" strokeWidth={3.5} />
-                            <rect {...ring} stroke={selected} strokeWidth={1.75} />
-                        </g>
-                    )
-                }
                 return (
                     <use
                         key={`selected_${id}`}

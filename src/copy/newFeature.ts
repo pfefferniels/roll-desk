@@ -4,7 +4,7 @@ import {
 } from "linked-rolls"
 import { v4 } from "uuid"
 import type { EventDimension } from "../desk/RollDesk"
-import { LayerChoice, authorisedAs, authorisingAgentOf, featureActFor } from "./layers"
+import { LayerChoice, authorisingAgentOf, featureActFor } from "./layers"
 import type { NewLayer } from "./LayerPicker"
 
 /** What the dialog asks of a new feature, whichever kind it is; each kind takes what applies to it. */
@@ -67,11 +67,9 @@ export const featureFrom = (fields: FeatureFields, band: EventDimension): Featur
 /** The ops one after another, as one step to undo. */
 const inTurn = (...ops: EditionOp[]): EditionOp => draft => { ops.forEach(op => op(draft)) }
 
-/** Stating how sure it is that the new layer was authorised, for the act the feature names. */
-const authorising = (edition: Edition, copy: RollCopy, featureId: string, layer: NewLayer): EditionOp[] => {
-    const authorisedBy = authorisedAs(layer.authorisation, authorisingAgentOf(edition, copy))
-    return authorisedBy ? [stateAuthorisation(copy.id, featureId, authorisedBy)] : []
-}
+/** Stating that the manufacturer authorised the new layer, where it is said to be, for the act the feature names. */
+const authorising = (edition: Edition, copy: RollCopy, featureId: string, layer: NewLayer): EditionOp[] =>
+    layer.authorised ? [stateAuthorisation(copy.id, featureId, authorisingAgentOf(edition, copy))] : []
 
 /** Puts the feature onto the copy in the layer chosen, a new layer with its purpose and authorisation. */
 export const addingTo = (

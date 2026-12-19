@@ -51,19 +51,26 @@ const between = <U extends string>(
 ): Quantity<U> => add(from, scale(subtract(to, from), progress))
 
 /**
- * The scan whole and undistorted: across the roll it is drawn at the
- * same scale as along it, and it sits centred on the drawing.
+ * The scan whole, centred on the drawing: across the roll at the same
+ * scale as along it, as long as that leaves it no taller than the
+ * drawing. A roll stretched further along would push the edges of the
+ * scan, and the lanes of the expression with them, off the drawing, so
+ * from there on it is drawn just as tall as the drawing.
  */
 export const wholeScan = (
     { x0, perRow }: Pick<ScanPlacement, 'x0' | 'perRow'>,
     scan: ScanExtent,
     drawingHeight: Svg
-): ScanPlacement => ({
-    x0,
-    perRow,
-    perColumn: perRow,
-    y0: scale(add(drawingHeight, reachOf(perRow, scan.columns)), 0.5)
-})
+): ScanPlacement => {
+    const perColumn = svgPerScanPixel(Math.min(perRow, drawingHeight / scan.columns))
+
+    return {
+        x0,
+        perRow,
+        perColumn,
+        y0: scale(add(drawingHeight, reachOf(perColumn, scan.columns)), 0.5)
+    }
+}
 
 /**
  * One block of the tracker bar spread over the band its lanes occupy,
@@ -89,6 +96,22 @@ export const betweenPlacements = (
     perRow: between(from.perRow, to.perRow, progress),
     y0: between(from.y0, to.y0, progress),
     perColumn: between(from.perColumn, to.perColumn, progress)
+})
+
+/** The run of columns `progress` of the way from one to the other. */
+export const betweenColumns = (
+    from: ScanColumns,
+    to: ScanColumns,
+    progress: number
+): ScanColumns => ({
+    from: between(from.from, to.from, progress),
+    to: between(from.to, to.to, progress)
+})
+
+/** The band a run of columns is drawn across. */
+export const bandOfColumns = (placement: ScanPlacement, columns: ScanColumns): Band => ({
+    y: subtract(placement.y0, reachOf(placement.perColumn, columns.to)),
+    height: reachOf(placement.perColumn, subtract(columns.to, columns.from))
 })
 
 /** The box `progress` of the way from one to the other. */
