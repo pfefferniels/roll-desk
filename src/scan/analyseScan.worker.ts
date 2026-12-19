@@ -12,7 +12,8 @@ const parserUrl = new URL('/roll-image-parser/roll-image-parser.mjs', self.locat
 self.onmessage = async ({ data: request }: MessageEvent<ScanAnalysisRequest>) => {
     const reply = (message: ScanAnalysisReply) => self.postMessage(message)
     try {
-        const { default: create } = await import(/* @vite-ignore */ parserUrl) as { default: CreateRollImageParser }
+        const { default: create } = await (import(/* @vite-ignore */ parserUrl) as Promise<{ default: CreateRollImageParser }>)
+            .catch(() => { throw new Error('The scan parser is not there to load: it is built by parser/build.sh.') })
         const channel = request.source.kind === 'tiff'
             ? await greenChannelOfTiff(request.source.file)
             : await greenChannelOfImageService(request.source.url)
