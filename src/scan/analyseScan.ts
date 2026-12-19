@@ -1,3 +1,4 @@
+import type { HoleAnalysis } from 'linked-rolls'
 import type { AnalysisProgress } from './rollImageParser'
 
 export type ScanSource =
@@ -14,19 +15,19 @@ export interface ScanAnalysisRequest {
 
 export type ScanAnalysisReply =
     | { type: 'progress', progress: AnalysisProgress }
-    | { type: 'done', text: string, seconds: number }
+    | { type: 'done', analysis: HoleAnalysis, seconds: number }
     | { type: 'error', message: string }
 
 export interface ScanAnalysis {
-    /** The analysis in Stanford's ATON format, as `readFromStanfordAton` reads it. */
-    text: string
+    /** What the parser found, as `readFromHoleAnalysis` reads it. */
+    analysis: HoleAnalysis
     seconds: number
 }
 
 /**
  * Finds the holes in a scan of a roll, off the page's thread: the
- * parser holds the scan's green channel twice over, more than a
- * gigabyte for a long roll, and takes a minute or so on it.
+ * parser holds a byte for every pixel of the scan, most of a gigabyte
+ * for a long roll, and takes a minute or so on it.
  */
 export const analyseScan = (
     request: ScanAnalysisRequest,
@@ -39,7 +40,7 @@ export const analyseScan = (
             return
         }
         worker.terminate()
-        if (reply.type === 'done') resolve({ text: reply.text, seconds: reply.seconds })
+        if (reply.type === 'done') resolve({ analysis: reply.analysis, seconds: reply.seconds })
         else reject(new Error(reply.message))
     }
     worker.onerror = event => {

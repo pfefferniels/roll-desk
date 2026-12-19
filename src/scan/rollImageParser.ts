@@ -1,16 +1,21 @@
+import type { HoleAnalysis } from 'linked-rolls'
 import type { GreenChannel } from './greenChannel'
 
 /**
- * roll-image-parser compiled to WebAssembly by parser/build.sh, with
- * parser/analyse.cpp as its way in. It is not bundled with the desk: it
- * is licensed apart from it and fetched from where the build put it.
+ * roll-image-parser compiled to WebAssembly by parser/build.sh, with the
+ * parser's wasm/rip.cpp as its way in. It is not bundled with the desk:
+ * it is licensed apart from it and fetched from where the build put it.
  */
 export interface RollImageParser {
     HEAPU8: Uint8Array
     UTF8ToString: (pointer: number) => string
-    _rip_begin: (rows: number, cols: number) => number
-    _rip_row: (row: number) => number
-    _rip_analyse: (rollType: number, threshold: number, aspect: number) => number
+    /** Where to write each row's green values, or 0 if the image cannot be had. */
+    _rip_begin: (rows: number, cols: number, threshold: number) => number
+    /** 1 once the row written is taken, 0 if not. */
+    _rip_load_row: (row: number) => number
+    /** The analysis as JSON, or 0 if it failed. */
+    _rip_analyse: (rollType: number, aspect: number) => number
+    _rip_error: () => number
     _rip_end: () => void
 }
 
@@ -44,14 +49,14 @@ export type AnalysisProgress =
     | { stage: 'analysing', step: string }
 
 /**
- * The analysis tiff2holes would print for the scan: Stanford's ATON
- * text, as `readFromStanfordAton` reads it.
+ * The analysis of the scan: what `tiff2holes --json` prints for the
+ * same pixels.
  */
 export const analyseGreenChannel = async (
     channel: GreenChannel,
     create: CreateRollImageParser,
     { system, threshold = 249, aspect = 1.25, onProgress }: AnalysisOptions
-): Promise<string> => {
+): Promise<HoleAnalysis> => {
     const rollType = ROLL_TYPES[system]
     if (rollType === undefined) throw new Error(`The parser reads no rolls cut for ${system}.`)
 
@@ -62,20 +67,19 @@ export const analyseGreenChannel = async (
             if (step?.[1]) onProgress?.({ stage: 'analysing', step: step[1] })
         }
     })
+    const failed = (): never => { throw new Error(parser.UTF8ToString(parser._rip_error())) }
 
-    parser._rip_begin(channel.rows, channel.cols)
     try {
+        const row = parser._rip_begin(channel.rows, channel.cols, threshold) || failed()
         for await (const band of channel.bands()) {
             for (let r = 0; r < band.height; r++) {
                 // The heap is looked up afresh each row: it is replaced when memory grows.
-                parser.HEAPU8.set(
-                    band.data.subarray(r * channel.cols, (r + 1) * channel.cols),
-                    parser._rip_row(band.row + r)
-                )
+                parser.HEAPU8.set(band.data.subarray(r * channel.cols, (r + 1) * channel.cols), row)
+                if (!parser._rip_load_row(band.row + r)) failed()
             }
             onProgress?.({ stage: 'reading', rows: band.row + band.height, of: channel.rows })
         }
-        return parser.UTF8ToString(parser._rip_analyse(rollType, threshold, aspect))
+        return JSON.parse(parser.UTF8ToString(parser._rip_analyse(rollType, aspect) || failed())) as HoleAnalysis
     }
     finally {
         parser._rip_end()

@@ -17,13 +17,13 @@ self.onmessage = async ({ data: request }: MessageEvent<ScanAnalysisRequest>) =>
             ? await greenChannelOfTiff(request.source.file)
             : await greenChannelOfImageService(request.source.url)
         const started = performance.now()
-        const text = await analyseGreenChannel(channel, create, {
+        const analysis = await analyseGreenChannel(channel, create, {
             system: request.system,
             threshold: request.threshold,
             aspect: request.aspect,
             onProgress: progress => reply({ type: 'progress', progress })
         })
-        reply({ type: 'done', text, seconds: (performance.now() - started) / 1000 })
+        reply({ type: 'done', analysis, seconds: (performance.now() - started) / 1000 })
     }
     catch (e) {
         reply({ type: 'error', message: e instanceof Error ? e.message : String(e) })
