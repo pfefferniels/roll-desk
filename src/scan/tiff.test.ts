@@ -1,105 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { greenChannelOfTiff } from './tiff'
+import { greenChannelOfTiff, greenChannelOfTiffAt } from './tiff'
 import type { GreenChannel } from './greenChannel'
-
-interface Image {
-    rows: number
-    cols: number
-    samplesPerPixel: number
-    /** The sample `s` of the pixel at `r`, `c`. */
-    sample: (r: number, c: number, s: number) => number
-}
-
-/**
- * An uncompressed TIFF of the image, its rows cut into strips that lie
- * in the file in the order given, so that rows which follow one another
- * on the image need not in the file.
- */
-const tiffOf = (
-    image: Image,
-    { rowsPerStrip, big = false, little = true, stripOrder }: { rowsPerStrip: number, big?: boolean, little?: boolean, stripOrder?: number[] }
-): Blob => {
-    const rowBytes = image.cols * image.samplesPerPixel
-    const strips = Math.ceil(image.rows / rowsPerStrip)
-    const order = stripOrder ?? Array.from({ length: strips }, (_, i) => i)
-    const headerBytes = big ? 16 : 8
-    const pixels = new Uint8Array(image.rows * rowBytes)
-    const offsets = Array.from({ length: strips }, () => 0)
-    let at = 0
-    for (const strip of order) {
-        offsets[strip] = headerBytes + at
-        for (let r = strip * rowsPerStrip; r < Math.min(image.rows, (strip + 1) * rowsPerStrip); r++) {
-            for (let c = 0; c < image.cols; c++) {
-                for (let s = 0; s < image.samplesPerPixel; s++) {
-                    pixels[at++] = image.sample(r, c, s)
-                }
-            }
-        }
-    }
-
-    const sizes: Record<number, number> = { 3: 2, 4: 4, 16: 8 }
-    const fields: [tag: number, type: number, values: number[]][] = [
-        [256, 4, [image.cols]],
-        [257, 4, [image.rows]],
-        [258, 3, Array.from({ length: image.samplesPerPixel }, () => 8)],
-        [259, 3, [1]],
-        [262, 3, [image.samplesPerPixel === 1 ? 1 : 2]],
-        [273, big ? 16 : 4, offsets],
-        [277, 3, [image.samplesPerPixel]],
-        [278, 4, [rowsPerStrip]],
-        [284, 3, [1]],
-    ]
-    const inlineBytes = big ? 8 : 4
-    const entrySize = big ? 20 : 12
-
-    // The values too long for their entry follow the pixels, then the directory.
-    let outOfLine = headerBytes + pixels.length
-    const placed = fields.map(([tag, type, values]) => {
-        const bytes = values.length * sizes[type]!
-        if (bytes <= inlineBytes) return { tag, type, values, at: undefined }
-        const at = outOfLine
-        outOfLine += bytes
-        return { tag, type, values, at }
-    })
-    const directoryAt = outOfLine
-    const view = new DataView(new ArrayBuffer(directoryAt + (big ? 8 : 2) + fields.length * entrySize + inlineBytes))
-
-    const write = (at: number, type: number, value: number) => {
-        if (type === 3) view.setUint16(at, value, little)
-        else if (type === 4) view.setUint32(at, value, little)
-        else view.setBigUint64(at, BigInt(value), little)
-    }
-
-    view.setUint16(0, little ? 0x4949 : 0x4d4d, false)
-    view.setUint16(2, big ? 43 : 42, little)
-    if (big) {
-        view.setUint16(4, 8, little)
-        view.setBigUint64(8, BigInt(directoryAt), little)
-    }
-    else {
-        view.setUint32(4, directoryAt, little)
-    }
-    new Uint8Array(view.buffer).set(pixels, headerBytes)
-
-    let entry = directoryAt
-    if (big) view.setBigUint64(entry, BigInt(fields.length), little)
-    else view.setUint16(entry, fields.length, little)
-    entry += big ? 8 : 2
-    for (const { tag, type, values, at } of placed) {
-        view.setUint16(entry, tag, little)
-        view.setUint16(entry + 2, type, little)
-        if (big) view.setBigUint64(entry + 4, BigInt(values.length), little)
-        else view.setUint32(entry + 4, values.length, little)
-        const valueAt = entry + (big ? 12 : 8)
-        if (at === undefined) values.forEach((value, i) => write(valueAt + i * sizes[type]!, type, value))
-        else {
-            write(valueAt, big ? 16 : 4, at)
-            values.forEach((value, i) => write(at + i * sizes[type]!, type, value))
-        }
-        entry += entrySize
-    }
-    return new Blob([view.buffer])
-}
+import { tiffOf, servingStretches, stretchAsked, type Image } from './tiffFixture'
 
 const rgb: Image = {
     rows: 600,
@@ -145,5 +47,121 @@ describe('greenChannelOfTiff', () => {
 
     it('refuses what is not a TIFF', async () => {
         await expect(greenChannelOfTiff(new Blob(['not an image at all']))).rejects.toThrow('not a TIFF')
+    })
+})
+
+describe('greenChannelOfTiffAt', () => {
+    const url = 'https://example.org/file/roll_gr.tiff'
+    const grey: Image = { rows: 300, cols: 5, samplesPerPixel: 1, sample: (r, c) => (r * 5 + c) % 256 }
+
+    /** `fetch` of the file alone. */
+    const fetching = (file: Blob, options?: { whole?: boolean }) => {
+        const server = servingStretches(url, file, options)
+        const fetchBytes = (async (address: string, init?: RequestInit) =>
+            await server.answer(address, init) ?? new Response(null, { status: 404 })) as typeof fetch
+        return { ...server, fetchBytes }
+    }
+
+    it('reads the green samples from the stretches of the file it asks for', async () => {
+        const file = tiffOf(rgb, { rowsPerStrip: 100, stripOrder: [3, 0, 5, 1, 4, 2] })
+        const { asked, fetchBytes } = fetching(file)
+        const channel = await greenChannelOfTiffAt(url, fetchBytes)
+        expect([channel.rows, channel.cols]).toEqual([600, 7])
+        expect(await greenOfAll(channel)).toEqual(expectedGreen(rgb))
+        // Never the file whole: the pixels are asked for a strip at a time.
+        expect(Math.max(...asked.map(([from, to]) => to - from + 1))).toBe(100 * 7 * 3)
+    })
+
+    it('hands the bands over in their order, asked for ahead', async () => {
+        const file = tiffOf(grey, { rowsPerStrip: grey.rows })
+        const server = servingStretches(url, file)
+        let atOnce = 0
+        let most = 0
+        // The later a stretch lies in the file, the sooner it is answered.
+        const fetchBytes = (async (address: string, init?: RequestInit) => {
+            atOnce++
+            most = Math.max(most, atOnce)
+            const response = await server.answer(address, init)
+            const [from] = stretchAsked(init) ?? [0]
+            await new Promise(resolve => setTimeout(resolve, Math.max(0, 20 - from / 100)))
+            atOnce--
+            return response ?? new Response(null, { status: 404 })
+        }) as typeof fetch
+
+        const channel = await greenChannelOfTiffAt(url, fetchBytes, { bandBytes: 10 * grey.cols })
+        const rows: number[] = []
+        for await (const band of channel.bands()) rows.push(band.row)
+        expect(rows).toEqual(Array.from({ length: 30 }, (_, i) => i * 10))
+        expect(most).toBe(16)
+    })
+
+    it('reads any rows on their own', async () => {
+        const { fetchBytes } = fetching(tiffOf(grey, { rowsPerStrip: 64 }))
+        const channel = await greenChannelOfTiffAt(url, fetchBytes)
+        const band = await channel.read(120, 20)
+        expect([band.row, band.height]).toEqual([120, 20])
+        expect([...band.data]).toEqual(expectedGreen(grey).slice(120 * 5, 140 * 5))
+    })
+
+    it('refuses a server that sends the whole file whatever is asked', async () => {
+        const { fetchBytes } = fetching(tiffOf(grey, { rowsPerStrip: 64 }), { whole: true })
+        await expect(greenChannelOfTiffAt(url, fetchBytes)).rejects.toThrow('not sent in the stretches asked for')
+    })
+
+    /**
+     * `fetch` of the file, but that the band which holds row 100 is
+     * answered by `instead` the first `times` it is asked for.
+     */
+    const failingAtRow100 = (instead: () => Promise<Response>, times = Infinity) => {
+        const server = servingStretches(url, tiffOf(grey, { rowsPerStrip: grey.rows }))
+        const row100 = 8 + 100 * grey.cols
+        let failed = 0
+        const waited: number[] = []
+        const fetchBytes = (async (address: string, init?: RequestInit) => {
+            const [from, to] = stretchAsked(init) ?? [0, 0]
+            return to - from + 1 === 10 * grey.cols && from <= row100 && row100 <= to && failed++ < times
+                ? instead()
+                : await server.answer(address, init) ?? new Response(null, { status: 404 })
+        }) as typeof fetch
+        const wait = (ms: number) => { waited.push(ms); return Promise.resolve() }
+        return { fetchBytes, wait, waited }
+    }
+
+    const rowsRead = async (channel: GreenChannel, rows: number[] = []) => {
+        for await (const band of channel.bands()) rows.push(band.row)
+        return rows
+    }
+
+    it('reports a stretch the server does not send when its turn comes', async () => {
+        const { fetchBytes, wait } = failingAtRow100(() => Promise.resolve(new Response(null, { status: 404 })))
+        const channel = await greenChannelOfTiffAt(url, fetchBytes, { bandBytes: 10 * grey.cols, wait })
+        const rows: number[] = []
+        await expect(rowsRead(channel, rows)).rejects.toThrow('answered 404')
+        expect(rows).toEqual(Array.from({ length: 10 }, (_, i) => i * 10))
+    })
+
+    it.each([
+        ['is busy', () => Promise.resolve(new Response(null, { status: 429 }))],
+        ['cannot be reached', () => Promise.reject(new TypeError('Failed to fetch'))],
+    ])('asks again for a stretch when the server %s, waiting longer each time', async (_, instead) => {
+        const { fetchBytes, wait, waited } = failingAtRow100(instead, 3)
+        const channel = await greenChannelOfTiffAt(url, fetchBytes, { bandBytes: 10 * grey.cols, wait })
+        expect(await greenOfAll(channel)).toEqual(expectedGreen(grey))
+        expect(waited).toEqual([1000, 2000, 4000])
+    })
+
+    it('does not wait on a file that cannot be had at all', async () => {
+        const waited: number[] = []
+        const fetchBytes = (() => Promise.reject(new TypeError('Failed to fetch'))) as typeof fetch
+        await expect(greenChannelOfTiffAt(url, fetchBytes, { wait: ms => { waited.push(ms); return Promise.resolve() } }))
+            .rejects.toThrow('not to be had')
+        expect(waited).toEqual([])
+    })
+
+    it('gives up on a server that stays busy', async () => {
+        const { fetchBytes, wait, waited } = failingAtRow100(() => Promise.resolve(new Response(null, { status: 503 })))
+        const channel = await greenChannelOfTiffAt(url, fetchBytes, { bandBytes: 10 * grey.cols, wait })
+        await expect(rowsRead(channel)).rejects.toThrow('the server is busy, or the line fails')
+        expect(waited).toEqual([1000, 2000, 4000, 8000, 16000])
     })
 })
