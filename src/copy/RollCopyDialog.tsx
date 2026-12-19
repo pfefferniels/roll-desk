@@ -486,15 +486,6 @@ export const RollCopyDialog = ({ open, copy, onClose, onDone }: RollCopyDialogPr
                                     A long roll takes a minute or two and most of a gigabyte of memory.
                                 </Typography>
                             )}
-                            {progress && (
-                                <>
-                                    <LinearProgress
-                                        variant={progress.stage === 'reading' ? 'determinate' : 'indeterminate'}
-                                        value={progress.stage === 'reading' ? 100 * progress.rows / Math.max(progress.of, 1) : undefined}
-                                    />
-                                    <Typography variant='caption' color='text.secondary'>{progressLabel(progress)}</Typography>
-                                </>
-                            )}
                             {erollFile && (
                                 <>
                                     <FormControl size='small' fullWidth>
@@ -527,6 +518,15 @@ export const RollCopyDialog = ({ open, copy, onClose, onDone }: RollCopyDialogPr
                 </Stack>
             </DialogContent>
             <DialogActions>
+                {progress && (
+                    <Stack spacing={0.5} sx={{ flex: 1, mx: 2 }}>
+                        <LinearProgress
+                            variant={progress.stage === 'reading' ? 'determinate' : 'indeterminate'}
+                            value={progress.stage === 'reading' ? 100 * progress.rows / Math.max(progress.of, 1) : undefined}
+                        />
+                        <Typography variant='caption' color='text.secondary'>{progressLabel(progress)}</Typography>
+                    </Stack>
+                )}
                 <Button onClick={close} disabled={loading && !progress}>Cancel</Button>
                 <Button
                     variant='contained'

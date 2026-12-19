@@ -16,7 +16,8 @@ IIIF service ─┘
 | File | Content |
 |---|---|
 | `build.sh` | Fetches the parser at a fixed commit and runs its `wasm/build.sh` into `public/roll-image-parser/` |
-| `../src/scan/` | Reading the scan (`tiff.ts`, `iiif.ts`), driving the parser (`rollImageParser.ts`), the worker (`analyseScan.ts`) |
+| `../src/scan/` | Reading the scan (`tiff.ts`, `iiif.ts`), driving the parser (`rollImageParser.ts`), the worker (`analyseScan.ts`), the copy (`scanCopy.ts`) |
+| `../src/copy/RollCopyDialog.tsx` | Add Roll Copy: a TIFF, or the URL of an IIIF image service, analysed on Save |
 
 ```
 source emsdk/emsdk_env.sh
@@ -24,7 +25,8 @@ parser/build.sh
 ```
 
 Neither the parser's source nor the build is committed: the parser is
-licensed CC BY-NC-SA 4.0, the desk MIT.
+licensed CC BY-NC-SA 4.0, the desk MIT. The deploy workflow builds it
+(Emscripten 7.0.5) and serves it beside the desk, with its licence.
 
 ## Inputs
 
@@ -41,10 +43,14 @@ Stanford's `gg384dv5303` (red Welte, 4096×164,167 px), against the native
 
 | Run | Holes matched | Chains matched (linked-rolls) | Max Δ chain | Time | Memory |
 |---|---|---|---|---|---|
-| WASM, TIFF, Node | 11,516 / 11,516, identical | 2,262 / 2,262 | 0 mm | 50 s | 0.8 GB |
-| WASM, TIFF, Chromium worker | identical to the above | 2,262 / 2,262 | 0 mm | 41 s | |
-| WASM, IIIF PNG tiles, Chromium worker | 11,516 / 11,516 | 2,262 / 2,262 | 0.08 mm | 115 s | |
-| WASM, IIIF JPEG tiles, Chromium worker | 9,601 / 11,516; 1,936 bad holes (12) | 2,260 / 2,262 | 0.25 mm | 54 s | |
+| Native `tiff2holes` | reference | reference | – | 7.5 s | |
+| WASM, TIFF, Node | 11,516 / 11,516, identical | 2,262 / 2,262 | 0 mm | 18 s | 0.8 GB |
+| WASM, TIFF, Add Roll Copy in Chromium | identical | 2,262 / 2,262 | 0 mm | 46 s* | |
+| WASM, IIIF PNG tiles, Chromium worker | 11,516 / 11,516 | 2,262 / 2,262 | 0.08 mm | 115 s* | |
+| WASM, IIIF JPEG tiles, Chromium worker | 9,601 / 11,516; 1,936 bad holes (12) | 2,260 / 2,262 | 0.25 mm | 54 s* | |
+
+\* before the margins were filled row by row, which took the analysis
+itself from 32 s to 10 s.
 
 JSON against the parser's own ATON of the same run: every hole, set-aside
 hole and tear agrees; the copies' chains are identical. The punch diameter
