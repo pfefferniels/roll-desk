@@ -27,6 +27,9 @@ const EditMetadata = ({ job, onClose }: EditMetadataProps) => {
   const [catalogueNumber, setCatalogueNumber] = useState<string>('');
   const [recordingDate, setRecordingDate] = useState<DateAssignment>(assignDate(new Date()));
   const [recordingPlace, setRecordingPlace] = useState<string>('');
+  const [pianist, setPianist] = useState<string>('');
+  const [pianistAuthority, setPianistAuthority] = useState<string>('');
+  const [work, setWork] = useState<string>('');
   const [publisherName, setPublisherName] = useState<string>('');
   const [publicationDate, setPublicationDate] = useState<Date>(new Date());
   const [editors, setEditors] = useState<Editor[]>([]);
@@ -61,6 +64,9 @@ const EditMetadata = ({ job, onClose }: EditMetadataProps) => {
     setCatalogueNumber(edition.roll.catalogueNumber);
     setRecordingDate(edition.roll.recordingEvent.date);
     setRecordingPlace(edition.roll.recordingEvent.place.name);
+    setPianist(edition.roll.recordingEvent.recorded.pianist.name);
+    setPianistAuthority(edition.roll.recordingEvent.recorded.pianist.sameAs[0] ?? '');
+    setWork(edition.roll.recordingEvent.recorded.playing);
   }, [edition])
 
   const handleSave = () => {
@@ -78,6 +84,11 @@ const EditMetadata = ({ job, onClose }: EditMetadataProps) => {
       draft.roll.catalogueNumber = catalogueNumber
       draft.roll.recordingEvent.date = recordingDate
       draft.roll.recordingEvent.place.name = recordingPlace
+      // The records the pianist is linked to beyond the one typed here stay as they are.
+      const { pianist: recorded } = draft.roll.recordingEvent.recorded
+      recorded.name = pianist.trim()
+      recorded.sameAs = [...(pianistAuthority.trim() ? [pianistAuthority.trim()] : []), ...recorded.sameAs.slice(1)]
+      draft.roll.recordingEvent.recorded.playing = work.trim()
     })
 
     onClose();
@@ -158,6 +169,31 @@ const EditMetadata = ({ job, onClose }: EditMetadataProps) => {
               onChange={(e) => setRecordingPlace(e.target.value)}
             />
           </Stack>
+        </Stack>
+
+        {/* Who plays what on the roll, which the title page states. */}
+        <Stack spacing={2} direction='row' sx={{ marginTop: '1rem' }}>
+          <TextField
+            label="Pianist"
+            sx={{ minWidth: 300 }}
+            value={pianist}
+            placeholder="e. g. Lamond, Frederic"
+            onChange={(e) => setPianist(e.target.value)}
+          />
+          <TextField
+            label="Authority record of the pianist"
+            fullWidth
+            value={pianistAuthority}
+            placeholder="e. g. https://d-nb.info/gnd/…"
+            onChange={(e) => setPianistAuthority(e.target.value)}
+          />
+          <TextField
+            label="Authority record of the work"
+            fullWidth
+            value={work}
+            placeholder="e. g. https://d-nb.info/gnd/…"
+            onChange={(e) => setWork(e.target.value)}
+          />
         </Stack>
 
         <Stack spacing={2} sx={{ marginTop: '1.5rem' }}>
