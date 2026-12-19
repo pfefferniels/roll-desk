@@ -36,7 +36,7 @@ export const LayerDialog = ({ copy, features, onClose }: LayerDialogProps) => {
     const [choice, setChoice] = useState<LayerChoice>(
         mixed || current === 'punched' ? { kind: 'new' } : currentChoice ?? firstChoiceFor(type))
     const unchanged = currentChoice !== undefined && JSON.stringify(currentChoice) === JSON.stringify(choice)
-    const [layer, setLayer] = useState<NewLayer>({ purpose: purposeFor(type), authorisation: 'unstated' })
+    const [layer, setLayer] = useState<NewLayer>({ purpose: purposeFor(type), authorised: false })
 
     if (!edition || features.length === 0) return null
 
