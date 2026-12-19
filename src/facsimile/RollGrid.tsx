@@ -1,8 +1,10 @@
-import { useRef } from 'react';
+import { RefObject, useRef } from 'react';
 import { usePinchZoom } from '../canvas/usePinchZoom.tsx';
 import { v4 } from 'uuid';
-import { EventDimension, UserSelection } from '../desk/RollDesk.tsx';
-import { columnsOf, fromAxis, isRollFeature, Millimeters, RollCopy, Track, track, WithId } from 'linked-rolls';
+import { EventDimension } from '../desk/RollDesk.tsx';
+import { isBand, RollPlace } from '../copy/picking.ts';
+import { addsToSelection } from '../canvas/pointer.ts';
+import { columnsOf, fromAxis, Millimeters, RollCopy, Track, track, WithId } from 'linked-rolls';
 import { rollPointAt } from '../canvas/pointer.ts';
 import { boxOf } from '../canvas/rollGeometry.ts';
 import { Drag, useDrag } from '../canvas/useDrag.ts';
@@ -12,9 +14,21 @@ import { useSelection } from '../desk/SelectionContext.tsx';
 
 interface RollGridProps {
     width: number;
-    onSelectionDone: (dimension?: EventDimension & WithId) => void;
+    /** A band was drawn, adding to the selection where Shift, Ctrl or ⌘ was held. */
+    onBand: (band: EventDimension & WithId, additive: boolean) => void;
+    /** The grid was clicked without a band being drawn. */
+    onPoint: (place: RollPlace, additive: boolean) => void;
     selectionMode: boolean
+    /**
+     * Where a press starts a band or a click, the grid itself where
+     * nothing else is given: the copy, so that a band may begin on any
+     * feature and a click on one is found by where it lands.
+     */
+    surface?: RefObject<SVGGElement | null>
 }
+
+/** How far the pointer may move, in screen pixels, for a press to be a click rather than a band. */
+const clickSlop = 4
 
 /** A corner of a rubber band: along the roll in millimetres, across it in tracks. */
 interface Corner {
@@ -35,17 +49,14 @@ export const selectionOf = ({ from, to }: Drag<Corner>): EventDimension | undefi
     }
 }
 
-/**
- * Whether a selected item is a rubber band. A band is a bare span, where
- * a feature carries its span along with everything else it is.
- */
-export const isBand = (item: UserSelection): item is EventDimension =>
-    !isRollFeature(item) && 'horizontal' in item && 'vertical' in item
+export { isBand }
 
 export const RollGrid = ({
     width,
     selectionMode,
-    onSelectionDone,
+    onBand,
+    onPoint,
+    surface,
 }: RollGridProps) => {
     const geometry = usePinchZoom();
     const { zoom, yToTrack, trackToY, height } = geometry;
@@ -57,6 +68,8 @@ export const RollGrid = ({
     const cornerAt = (event: MouseEvent): Corner | undefined => {
         const grid = gridRef.current;
         if (!grid || !selectionMode) return undefined;
+        // What is laid over the roll in HTML, a tag or a note, answers the pointer itself.
+        if (event.target instanceof Element && event.target.closest('foreignObject')) return undefined;
 
         const point = rollPointAt(grid, event, zoom);
         if (!point) return undefined;
@@ -65,15 +78,21 @@ export const RollGrid = ({
         return position === 'gap' ? undefined : { x: point.x, track: position };
     };
 
-    const drag = useDrag(gridRef, cornerAt, finished => {
-        const drawn = selectionOf(finished);
-        onSelectionDone(drawn && { ...drawn, id: v4() });
+    /** Whether the press moved too little to be a band: a click, though the hand shook. */
+    const isClick = ({ from, to }: Drag<Corner>) =>
+        from.track === to.track && Math.abs(geometry.translateX(to.x) - geometry.translateX(from.x)) < clickSlop;
+
+    const drag = useDrag(surface ?? gridRef, cornerAt, (finished, release) => {
+        const additive = addsToSelection(release);
+        const drawn = isClick(finished) ? undefined : selectionOf(finished);
+        if (drawn) onBand({ ...drawn, id: v4() }, additive);
+        else onPoint({ x: finished.from.x, track: finished.from.track }, additive);
     });
 
     // Between drags the band is whatever the selection holds, so clearing
     // the selection takes it off the grid.
     const [selected] = selection;
-    const band = drag ? selectionOf(drag) : selected;
+    const band = drag && !isClick(drag) ? selectionOf(drag) : selected;
 
     const lines = Array
         .from({ length: geometry.bar.trackCount }, (_, i) => track(i + 1))

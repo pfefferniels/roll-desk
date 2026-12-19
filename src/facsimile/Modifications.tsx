@@ -1,5 +1,5 @@
 import { Box as MuiBox, Popover, Popper, PopperProps, Stack, Typography } from "@mui/material"
-import { featuresMadeBy, Modification, Path, pathIn, RollCopy } from "linked-rolls"
+import { featuresMadeBy, featuresOf, isAuthorised, Modification, Path, pathIn, RollCopy } from "linked-rolls"
 import { RefObject, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react"
 import { EditionContext } from "../edition/EditionContext"
 import { usePinchZoom } from "../canvas/usePinchZoom"
@@ -13,6 +13,8 @@ import { dateStatement } from "../edition/dateStatement"
 import { clustersOf, contentsOf, narrowestAround, placeTags, purposeOf, shortened, textsOf } from "./modificationLayout"
 import { drawnPointAt } from "../canvas/pointer"
 import { Hand } from "./laterHand"
+import { authorisationWords } from "../copy/layers"
+import { LayerAuthorisation } from "../copy/AuthorisationField"
 
 /** How far an outline keeps from the features it is drawn round. */
 const outlinePadding = svg(4)
@@ -42,6 +44,8 @@ interface ActLayout {
     anchor: Point
     tag: Box
     label: string
+    /** Whether the act is authorised, and so stands in the text read from the copy. */
+    authorised: boolean
 }
 
 const useActLayouts = (modifications: readonly Modification[]): ActLayout[] => {
@@ -59,6 +63,7 @@ const useActLayouts = (modifications: readonly Modification[]): ActLayout[] => {
                 index,
                 modification,
                 label,
+                authorised: isAuthorised(modification),
                 outlines: clusters.map(cluster => roundedHull(cluster.boxes.flatMap(cornersOf), outlinePadding)),
                 areas: clusters.map(cluster => convexHull(
                     cluster.boxes.flatMap(box => cornersOf(padded(box, svg(outlinePadding + lineReach))))
@@ -68,7 +73,7 @@ const useActLayouts = (modifications: readonly Modification[]): ActLayout[] => {
         })
 
         return placeTags(
-            drawn.map(act => ({ ...act, width: svg(act.label.length * tagCharacter + tagPadding) })),
+            drawn.map(act => ({ ...act, width: svg((act.label.length + (act.authorised ? 2 : 0)) * tagCharacter + tagPadding) })),
             tagHeight,
             tagGap
         )
@@ -124,6 +129,7 @@ const ActSummary = ({ modification, label }: { modification: Modification, label
                     {dateStatement(date)}{dateCertainty && `, held ${dateCertainty}`}
                 </Typography>
             )}
+            <Typography variant='body2'>{capitalised(authorisationWords(modification))}</Typography>
             <Typography variant='caption' color='text.secondary'>
                 {(actorCertainty || dateCertainty) ? 'Click for the reasons.' : 'Click for more.'}
             </Typography>
@@ -132,8 +138,15 @@ const ActSummary = ({ modification, label }: { modification: Modification, label
 }
 
 /** The act in full, opened by a click: its texts unshortened, and who did it and when with the reasons for each. */
-const ActAccount = ({ modification, label, path }: { modification: Modification, label: string, path?: Path }) => {
-    const { actor, date } = modification
+const ActAccount = ({ modification, label, path, copy, index }: {
+    modification: Modification
+    label: string
+    path?: Path
+    copy: RollCopy
+    index: number
+}) => {
+    const { actor, date, authorisedBy } = modification
+    const { viewOnly } = useContext(EditionContext)
 
     return (
         <Stack spacing={0.5} sx={{ p: 1.5, maxWidth: 360 }}>
@@ -159,6 +172,19 @@ const ActAccount = ({ modification, label, path }: { modification: Modification,
                         : dateStatement(date)}
                 </Typography>
             )}
+            {authorisedBy && path && (
+                // The reasons for the authorisation, where it is stated, a click away.
+                <Typography variant='body2' component='div'>
+                    <Arguable path={[...path, 'authorisedBy']}>{capitalised(authorisationWords(modification))}</Arguable>
+                </Typography>
+            )}
+            {viewOnly
+                ? !authorisedBy && <Typography variant='body2'>{capitalised(authorisationWords(modification))}</Typography>
+                : (
+                    <MuiBox sx={{ pt: 1 }}>
+                        <LayerAuthorisation copy={copy} index={index} />
+                    </MuiBox>
+                )}
         </Stack>
     )
 }
@@ -182,7 +208,7 @@ interface ActProps {
  * stays to be clicked and dragged across.
  */
 const Act = ({ act, hand, pointed, onPoint, onOpen }: ActProps) => {
-    const { outlines, tag, anchor, label } = act
+    const { outlines, tag, anchor, label, authorised } = act
     // A tag pushed up past another one is tied back to what it names.
     const lifted = tag.y + tag.height < anchor.y - tagGap - 0.5
 
@@ -225,7 +251,7 @@ const Act = ({ act, hand, pointed, onPoint, onOpen }: ActProps) => {
                     className='modificationTag'
                     role='button'
                     tabIndex={0}
-                    aria-label={`Later modification: ${label}`}
+                    aria-label={`Later modification: ${label}${authorised ? ', authorised' : ''}`}
                     onMouseEnter={e => onPoint({ x: e.clientX, y: e.clientY })}
                     onMouseLeave={() => onPoint(undefined)}
                     onFocus={e => {
@@ -260,7 +286,7 @@ const Act = ({ act, hand, pointed, onPoint, onOpen }: ActProps) => {
                         userSelect: 'none'
                     }}
                 >
-                    {label}
+                    {authorised && '✓ '}{label}
                 </span>
             </foreignObject>
         </g>
@@ -282,6 +308,8 @@ type PopperInstance = NonNullable<PopperProps['popperRef']> extends React.Ref<in
 const usePointedArea = (
     group: RefObject<SVGGElement | null>,
     acts: readonly ActLayout[],
+    /** Whether a feature that answers a click of its own lies at the point: a patch, a writing, a mark. */
+    onFeature: (point: Point) => boolean,
     onMove: (at: { x: number, y: number }) => void,
     onOpen: (index: number, at: { left: number, top: number }) => void
 ) => {
@@ -307,8 +335,11 @@ const usePointedArea = (
         const press = (event: PointerEvent) => { pressedAt = { x: event.clientX, y: event.clientY } }
         const click = (event: MouseEvent) => {
             const target = event.target instanceof Element ? event.target : undefined
-            if (target?.closest('.modificationTag, .selectable')) return
+            if (target?.closest('.modificationTag, .selectable, .hitArea')) return
             if (pressedAt && Math.hypot(event.clientX - pressedAt.x, event.clientY - pressedAt.y) > clickSlop) return
+
+            const point = drawnPointAt(element, event)
+            if (point && onFeature(point)) return
 
             const act = actAt(event)
             if (act) onOpen(act.index, { left: event.clientX, top: event.clientY })
@@ -324,7 +355,7 @@ const usePointedArea = (
             svgElement.removeEventListener('pointerdown', press)
             svgElement.removeEventListener('click', click)
         }
-    }, [group, acts, onMove, onOpen])
+    }, [group, acts, onFeature, onMove, onOpen])
 
     return pointed
 }
@@ -358,7 +389,20 @@ export const Modifications = ({ copy, hand }: { copy: RollCopy, hand: Hand }) =>
         []
     )
 
-    const inArea = usePointedArea(group, acts, follow, open)
+    const translation = usePinchZoom()
+    const featureBoxes = useMemo(
+        () => featuresOf(copy)
+            .filter(feature => feature.type !== 'HoleChain')
+            .map(feature => atLeastVisible(boxOf(feature, translation))),
+        [copy, translation]
+    )
+    const onFeature = useCallback(
+        (point: Point) => featureBoxes.some(box =>
+            box.x <= point.x && point.x <= box.x + box.width && box.y <= point.y && point.y <= box.y + box.height),
+        [featureBoxes]
+    )
+
+    const inArea = usePointedArea(group, acts, onFeature, follow, open)
     const pointed = onTag ?? inArea
     const pointedAct = acts.find(act => act.index === pointed)
 
@@ -407,6 +451,8 @@ export const Modifications = ({ copy, hand }: { copy: RollCopy, hand: Hand }) =>
                         modification={openedAct.modification}
                         label={openedAct.label}
                         path={copyPath && [...copyPath, 'modifications', openedAct.index]}
+                        copy={copy}
+                        index={openedAct.index}
                     />
                 )}
             </Popover>

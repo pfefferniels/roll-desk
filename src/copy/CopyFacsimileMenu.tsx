@@ -1,18 +1,16 @@
 import { Button, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, Stack, Tooltip } from "@mui/material"
-import { FeatureOrPatch, addGeneralCondition, assignObject, featuresOf, isRollFeature, mergeFeatures, referenceCopyOf, removeFeatures, removeCopy, stateFeatureCondition, symbolsCarriedOnlyBy, unalignCopy } from "linked-rolls"
+import { FeatureOrPatch, addGeneralCondition, assignObject, featuresOf, isRollFeature, referenceCopyOf, removeCopy, symbolsCarriedOnlyBy, unalignCopy } from "linked-rolls"
 import { EventDimension } from "../desk/RollDesk"
-import { AddWritingFeature } from "./AddFeature"
+import { AddFeatureDialog } from "./AddFeatureDialog"
+import { isBand } from "./picking"
 import { useContext, useState } from "react"
-import { selectionAsIIIFLink } from "../facsimile/RollGrid"
 import { ProductionEventDialog } from "./ProductionEventDialog"
 import { Ribbon } from "../desk/Ribbon"
-import { Add, BrokenImage, Delete, Description, Deselect, Edit as EditIcon, GroupAdd, SelectAll } from "@mui/icons-material"
+import { Add, BrokenImage, Delete, Description, Deselect, Edit as EditIcon, SelectAll } from "@mui/icons-material"
 import { AlignmentDialog } from "./AlignmentDialog"
 import { EditString } from "../fields/EditString"
 import { EditionContext } from "../edition/EditionContext"
 import { useSelection } from "../desk/SelectionContext"
-import { FeatureConditionDialog } from "./FeatureConditionDialog"
-import { mergeObstacleFor, mergeObstacleNote } from "./mergeObstacleNote"
 import { whichCopy } from "../edition/names"
 import { RollCopyDialog } from "./RollCopyDialog"
 
@@ -25,12 +23,9 @@ interface MenuProps {
 export const CopyFacsimileMenu = ({ copyId }: MenuProps) => {
     const { selection, setSelection } = useSelection((item): item is FacsimileSelection => isRollFeature(item) || ('horizontal' in item && 'vertical' in item))
 
-    /** What is selected where one thing is, which is what the dialogs act on. */
-    const sole = selection.length === 1 ? selection[0] : undefined
     const { edition, apply } = useContext(EditionContext)
 
-    const [addSymbolDialogOpen, setAddSymbolDialogOpen] = useState(false)
-    const [reportFeatureCondition, setReportFeatureCondition] = useState(false)
+    const [addFeatureOpen, setAddFeatureOpen] = useState(false)
     const [reportRollCondition, setReportRollCondition] = useState(false)
     const [editProduction, setEditProduction] = useState(false)
     const [showAlignment, setShowAlignment] = useState(false)
@@ -44,8 +39,8 @@ export const CopyFacsimileMenu = ({ copyId }: MenuProps) => {
 
     const isReference = referenceCopyOf(edition)?.id === copyId
     const carriedAlone = symbolsCarriedOnlyBy(edition, copyId).length
-    const features = selection.filter(isRollFeature)
-    const obstacle = mergeObstacleFor(features, edition)
+    const band = selection.find(isBand)
+    const allSelected = selection.filter(isRollFeature).length === featuresOf(copy).length
 
     return (
         <>
@@ -92,98 +87,42 @@ export const CopyFacsimileMenu = ({ copyId }: MenuProps) => {
                         </Button>
                     )}
                 </Ribbon>
-                <Ribbon title='Symbols'>
+                <Ribbon title='Features'>
                     <Button
-                        onClick={() => {
-                            if (selection.length === featuresOf(copy).length) {
-                                setSelection([])
-                            }
-                            else {
-                                setSelection(featuresOf(copy))
-                            }
-                        }}
-                        startIcon={selection.length === featuresOf(copy).length
-                            ? <Deselect /> : <SelectAll />}
+                        onClick={() => setSelection(allSelected ? [] : featuresOf(copy))}
+                        startIcon={allSelected ? <Deselect /> : <SelectAll />}
                         size='small'
                     >
-                        {selection.length === featuresOf(copy).length ? 'Deselect' : 'Select'} All
+                        {allSelected ? 'Deselect' : 'Select'} all
                     </Button>
+                    <Tooltip title={band ? 'Add a patch, writing, mark or hole chain in the area drawn' : 'Drag across the copy to draw an area first'}>
+                        <span>
+                            <Button
+                                onClick={() => setAddFeatureOpen(true)}
+                                disabled={!band}
+                                size='small'
+                                startIcon={<Add />}
+                            >
+                                Add…
+                            </Button>
+                        </span>
+                    </Tooltip>
                 </Ribbon>
-                {selection.length > 0 && (
-                    <>
-                        <Ribbon title='Feature'>
-                            {selection.length > 0 && (
-                                <Button
-                                    onClick={() => setAddSymbolDialogOpen(true)}
-                                    size='small'
-                                    startIcon={<Add />}
-                                >
-                                    Add
-                                </Button>
-                            )}
-
-                            <Button
-                                onClick={() => {
-                                    apply(removeFeatures(copy.id, features.map(f => f.id)))
-                                    setSelection([])
-                                }}
-                                size='small'
-                                startIcon={<Delete />}
-                            >
-                                Remove
-                            </Button>
-                            <Tooltip title={obstacle ? mergeObstacleNote(obstacle) : ''}>
-                                <span>
-                                    <Button
-                                        onClick={() => {
-                                            apply(mergeFeatures(copy.id, features.map(f => f.id)))
-                                            setSelection([])
-                                        }}
-                                        disabled={obstacle !== undefined}
-                                        size='small'
-                                        startIcon={<GroupAdd />}
-                                    >
-                                        Merge
-                                    </Button>
-                                </span>
-                            </Tooltip>
-                            <Button
-                                onClick={() => setReportFeatureCondition(true)}
-                                size='small'
-                                startIcon={<BrokenImage />}
-                            >
-                                Condition
-                            </Button>
-                        </Ribbon>
-                    </>
-                )}
             </Stack>
 
-            {sole && (
-                <AddWritingFeature
-                    copyID={copy.id}
-                    open={addSymbolDialogOpen}
-                    onClose={() => setAddSymbolDialogOpen(false)}
-                    iiifUrl={selectionAsIIIFLink(sole, copy)}
-                />
-            )}
-
-            {sole && isRollFeature(sole) && (
-                <FeatureConditionDialog
-                    open={reportFeatureCondition}
-                    feature={sole}
-                    onClose={() => setReportFeatureCondition(false)}
-                    onDone={(condition) => {
-                        apply(stateFeatureCondition(copyId, sole.id, condition))
-                        setReportFeatureCondition(false)
-                    }}
+            {band && addFeatureOpen && (
+                <AddFeatureDialog
+                    copy={copy}
+                    band={band}
+                    open
+                    onClose={() => setAddFeatureOpen(false)}
                 />
             )}
 
             <EditString
                 open={reportRollCondition}
                 label='General condition'
-                value={"Generel condition ..."}
+                value=''
                 onClose={() => setReportRollCondition(false)}
                 onDone={(value) => {
                     apply(addGeneralCondition(copyId, assignObject({

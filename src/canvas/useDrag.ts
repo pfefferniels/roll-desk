@@ -28,7 +28,7 @@ const useLatest = <T>(value: T) => {
 export const useDrag = <T>(
     element: RefObject<SVGGraphicsElement | null>,
     measure: (event: MouseEvent) => T | undefined,
-    onDone?: (drag: Drag<T>) => void
+    onDone?: (drag: Drag<T>, release: MouseEvent) => void
 ): Drag<T> | undefined => {
     const [drag, setDrag] = useState<Drag<T>>()
 
@@ -66,7 +66,7 @@ export const useDrag = <T>(
                 follow(event)
                 following.abort()
                 setDrag(undefined)
-                done.current?.(latest)
+                done.current?.(latest, event)
             }
 
             setDrag(latest)

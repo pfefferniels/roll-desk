@@ -36,3 +36,7 @@ export const drawnPointAt = (
     const { x, y } = new DOMPoint(clientX, clientY).matrixTransform(matrix.inverse())
     return { x: svg(x), y: svg(y) }
 }
+
+/** Whether a click adds to the selection rather than replacing it: Shift, Ctrl or ⌘ held. */
+export const addsToSelection = (event: Pick<MouseEvent, 'shiftKey' | 'ctrlKey' | 'metaKey'>): boolean =>
+    event.shiftKey || event.ctrlKey || event.metaKey

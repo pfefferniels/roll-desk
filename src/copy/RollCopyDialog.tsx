@@ -351,10 +351,9 @@ export const RollCopyDialog = ({ open, copy, onClose, onDone }: RollCopyDialogPr
         <Dialog open={open} onClose={onClose}>
             <DialogTitle>{copy ? 'Edit Roll Copy' : 'Add Roll Copy'}</DialogTitle>
             <DialogContent>
-                <Stack spacing={1}>
+                <Stack spacing={1.5} sx={{ pt: 1 }}>
                     {error && <Alert severity="error">{error}</Alert>}
 
-                    <Typography>Holding Institution</Typography>
                     <TextField
                         size='small'
                         value={keeper}
@@ -370,7 +369,6 @@ export const RollCopyDialog = ({ open, copy, onClose, onDone }: RollCopyDialogPr
                         label='Authority record (GND, Wikidata, ISIL)'
                     />
 
-                    <Typography>Siglum</Typography>
                     <TextField
                         size='small'
                         value={copySiglum}
@@ -381,7 +379,7 @@ export const RollCopyDialog = ({ open, copy, onClose, onDone }: RollCopyDialogPr
 
                     {!copy && (
                         <>
-                            <Typography>Production</Typography>
+                            <Typography variant='overline' color='text.secondary'>Production</Typography>
                             <SystemSelect value={system} onChange={setSystem} />
                             <PaperSpeedFields
                                 value={speed}
@@ -390,14 +388,14 @@ export const RollCopyDialog = ({ open, copy, onClose, onDone }: RollCopyDialogPr
                                     setSpeedTyped(true)
                                 }}
                             />
-                            <Typography variant='caption' color='text.secondary'>
-                                {speedHint ?? 'The system the copy was cut for decides how its holes are read. A copy cut for another speed than the roll comes out longer or shorter by the ratio of the speeds, which the alignment then shows.'}
-                            </Typography>
+                            {speedHint && (
+                                <Typography variant='caption' color='text.secondary'>{speedHint}</Typography>
+                            )}
                         </>
                     )}
 
                     <Divider flexItem />
-                    <Typography>Source of the Features</Typography>
+                    <Typography variant='overline' color='text.secondary'>Source of the features</Typography>
                     <SourceFields
                         value={source}
                         onChange={input => {
@@ -460,9 +458,9 @@ export const RollCopyDialog = ({ open, copy, onClose, onDone }: RollCopyDialogPr
                                             ))}
                                         </Select>
                                     </FormControl>
-                                    <Typography variant='caption' color='text.secondary'>
-                                        {placementHint ?? 'An e-roll times its perforations in seconds, and where they lie on the paper depends on how it was made.'}
-                                    </Typography>
+                                    {placementHint && (
+                                        <Typography variant='caption' color='text.secondary'>{placementHint}</Typography>
+                                    )}
                                 </>
                             )}
                             <Typography variant='caption' color='text.secondary'>
