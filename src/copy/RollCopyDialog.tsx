@@ -366,6 +366,10 @@ export const RollCopyDialog = ({ open, copy, onClose, onDone }: RollCopyDialogPr
             if (!rollFile) {
                 // A scan, whose holes the desk finds itself.
                 analysis.current = new AbortController()
+                // Said at once: until the first rows are read the scan is only
+                // being found, which takes a while on a slow line, and the
+                // form would stand there as if nothing had been asked.
+                setProgress({ stage: 'opening' })
                 // Grows as the holes are found; the stream draws it as it stands.
                 const streamed: AnalysedBox[] = []
                 rollCopy = await readScan(

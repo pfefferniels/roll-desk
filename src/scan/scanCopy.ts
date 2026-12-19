@@ -46,9 +46,11 @@ export const imageServiceOf = (url: string): string =>
 
 /** What the analysis is doing, in a line, with how far it has got where that can be told. */
 export const progressLabel = (progress: AnalysisProgress): string =>
-    progress.stage === 'reading'
-        ? `Reading the scan: ${Math.floor(100 * progress.rows / Math.max(progress.of, 1))} %`
-        : `Finding the holes: ${progress.step}`
+    progress.stage === 'opening'
+        ? 'Opening the scan'
+        : progress.stage === 'reading'
+            ? `Reading the scan: ${Math.floor(100 * progress.rows / Math.max(progress.of, 1))} %`
+            : `Finding the holes: ${progress.step}`
 
 /**
  * The copy a scan shows: its holes found by roll-image-parser in the

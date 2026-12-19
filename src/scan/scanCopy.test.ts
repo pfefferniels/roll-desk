@@ -41,6 +41,10 @@ describe('a scan the desk analyses itself', () => {
         expect(imageServiceOf(base)).toBe(base)
     })
 
+    it('says that the scan is being opened, before anything of it is read', () => {
+        expect(progressLabel({ stage: 'opening' })).toBe('Opening the scan')
+    })
+
     it('says how far the reading has got, and which step the analysis is on', () => {
         expect(progressLabel({ stage: 'reading', rows: 512, of: 2048, cols: 4096, holes: [] })).toBe('Reading the scan: 25 %')
         expect(progressLabel({ stage: 'analysing', step: 'analyzeHoles' })).toBe('Finding the holes: analyzeHoles')

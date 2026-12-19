@@ -50,6 +50,11 @@ export interface AnalysisOptions {
 
 export type AnalysisProgress =
     /**
+     * The scan is being found and opened, and nothing is read of it yet:
+     * the parser loads, and an image service is asked what it offers.
+     */
+    | { stage: 'opening' }
+    /**
      * How many rows of how many are read, how wide they are, and the holes
      * those read since the last report complete: a first sight of them,
      * which the analysis that follows decides on.
