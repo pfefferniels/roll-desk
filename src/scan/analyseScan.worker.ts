@@ -1,22 +1,32 @@
 /// <reference lib="webworker" />
+import { greenChannelOfCis } from './cis'
+import type { GreenChannel } from './greenChannel'
 import { greenChannelOfImageService } from './iiif'
+import { greenChannelOfMrs } from './mrs'
 import { greenChannelOfTiff } from './tiff'
 import { analyseGreenChannel, CreateRollImageParser } from './rollImageParser'
-import type { ScanAnalysisReply, ScanAnalysisRequest } from './analyseScan'
+import type { ScanAnalysisReply, ScanAnalysisRequest, ScanSource } from './analyseScan'
 
 declare const self: DedicatedWorkerGlobalScope
 
 /** Where parser/build.sh puts the parser, served beside the desk as the facsimiles are. */
 const parserUrl = new URL('/roll-image-parser/roll-image-parser.mjs', self.location.origin).href
 
+const greenChannelOf = (source: ScanSource): Promise<GreenChannel> => {
+    switch (source.kind) {
+        case 'tiff': return greenChannelOfTiff(source.file)
+        case 'mrs': return greenChannelOfMrs(source.file)
+        case 'cis': return greenChannelOfCis(source.file, source.orientation)
+        case 'iiif': return greenChannelOfImageService(source.url)
+    }
+}
+
 self.onmessage = async ({ data: request }: MessageEvent<ScanAnalysisRequest>) => {
     const reply = (message: ScanAnalysisReply) => self.postMessage(message)
     try {
         const { default: create } = await (import(/* @vite-ignore */ parserUrl) as Promise<{ default: CreateRollImageParser }>)
             .catch(() => { throw new Error('The scan parser is not there to load: it is built by parser/build.sh.') })
-        const channel = request.source.kind === 'tiff'
-            ? await greenChannelOfTiff(request.source.file)
-            : await greenChannelOfImageService(request.source.url)
+        const channel = await greenChannelOf(request.source)
         const started = performance.now()
         const analysis = await analyseGreenChannel(channel, create, {
             system: request.system,

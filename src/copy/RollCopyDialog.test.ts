@@ -23,6 +23,8 @@ describe('the files the dialog reads a roll from', () => {
 describe('the source a new copy is prefilled with', () => {
     it('is a hole analysis for a scan, an analysis or a Spencer e-roll', () => {
         expect(prefilledSourceKind('file', [named('roll.tif')], '')).toBe('analysis')
+        expect(prefilledSourceKind('file', [named('roll.mrs')], '')).toBe('analysis')
+        expect(prefilledSourceKind('file', [named('roll.CIS')], '')).toBe('analysis')
         expect(prefilledSourceKind('file', [named('roll_analysis.txt')], '')).toBe('analysis')
         expect(prefilledSourceKind('file', [named('W225E.bar'), named('W225E.ann')], '')).toBe('analysis')
     })

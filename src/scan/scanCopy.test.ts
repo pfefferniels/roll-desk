@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { welteT100 } from 'linked-rolls'
-import { imageServiceOf, isScanFile, progressLabel, readScan } from './scanCopy'
+import { imageServiceOf, isScanFile, progressLabel, readScan, scanSourceOf } from './scanCopy'
 
 describe('a scan the desk analyses itself', () => {
     it('is a TIFF, by its name', () => {
@@ -8,6 +8,22 @@ describe('a scan the desk analyses itself', () => {
         expect(isScanFile({ name: 'ROLL.TIF' })).toBe(true)
         expect(isScanFile({ name: 'gg384dv5303_analysis.txt' })).toBe(false)
         expect(isScanFile({ name: 'scan.tiff.jpg' })).toBe(false)
+    })
+
+    it('is the scan of a roll scanner too, the Berner Fachhochschule\u2019s or the rollscanners group\u2019s', () => {
+        expect(isScanFile({ name: 'WR0225_02_I_SW.mrs' })).toBe(true)
+        expect(isScanFile({ name: 'Welte Licensee 7005 Etude Japonaise.CIS' })).toBe(true)
+    })
+
+    it('is not the picture in reflected light, where a hole is the colour of what lies behind it', () => {
+        expect(isScanFile({ name: 'WR0225_02_I_Co.mrsc' })).toBe(false)
+    })
+
+    it('is taken by the analysis as what its name says, a CIS scan with the way it was made', () => {
+        const scan = (name: string) => new File([], name)
+        expect(scanSourceOf(scan('roll.tiff')).kind).toBe('tiff')
+        expect(scanSourceOf(scan('roll.MRS')).kind).toBe('mrs')
+        expect(scanSourceOf(scan('roll.cis'), { fromEnd: true })).toMatchObject({ kind: 'cis', orientation: { fromEnd: true } })
     })
 
     it('names its image service by the base, with or without info.json', () => {

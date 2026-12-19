@@ -1,8 +1,11 @@
 import type { HoleAnalysis } from 'linked-rolls'
+import type { CisOrientation } from './cis'
 import type { AnalysisProgress } from './rollImageParser'
 
 export type ScanSource =
     | { kind: 'tiff', file: Blob }
+    | { kind: 'mrs', file: Blob }
+    | { kind: 'cis', file: Blob, orientation?: CisOrientation }
     | { kind: 'iiif', url: string }
 
 export interface ScanAnalysisRequest {
