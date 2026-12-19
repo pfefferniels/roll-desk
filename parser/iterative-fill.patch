@@ -1,0 +1,321 @@
+diff --git a/src/RollImage.cpp b/src/RollImage.cpp
+index 9bd121d..8209af6 100644
+--- a/src/RollImage.cpp
++++ b/src/RollImage.cpp
+@@ -2252,47 +2252,71 @@ void RollImage::extractHole(ulongint row, ulongint col) {
+ 
+ 
+ 
++//////////////////////////////
++//
++// depthFirstFill -- Visit the pixels connected to (r, c) in the order in
++//     which the fills below once recursed into them: the eight neighbours
++//     of a claimed pixel from top left to bottom right, each before the
++//     next neighbour, never stepping above row 0 or left of column 0.
++//     visit() claims a pixel and returns true, or returns false.  The
++//     stack is kept on the heap: recursing once per pixel overflows the
++//     smaller stacks of threads other than a process's main one, as those
++//     of a browser's workers.
++//
++
++template <class Visit>
++static void depthFirstFill(ulongint r, ulongint c, Visit visit) {
++	static const int dr[8] = { -1, -1, -1,  0,  0,  1,  1,  1 };
++	static const int dc[8] = { -1,  0,  1, -1,  1, -1,  0,  1 };
++	struct Frame { ulongint r; ulongint c; int next; };
++	if (!visit(r, c)) {
++		return;
++	}
++	std::vector<Frame> stack(1, Frame{r, c, 0});
++	while (!stack.empty()) {
++		Frame& top = stack.back();
++		if (top.next == 8) {
++			stack.pop_back();
++			continue;
++		}
++		int k = top.next++;
++		if ((dr[k] < 0 && top.r == 0) || (dc[k] < 0 && top.c == 0)) {
++			continue;
++		}
++		ulongint nr = top.r + dr[k];
++		ulongint nc = top.c + dc[k];
++		if (visit(nr, nc)) {
++			stack.push_back(Frame{nr, nc, 0});
++		}
++	}
++}
++
++
++
+ //////////////////////////////
+ //
+ // RollImage::fillHoleSimple --
+ //
+ 
+ void RollImage::fillHoleSimple(ulongint r, ulongint c, int target, int type, int& counter) {
+-	counter++;
+-	if (counter > getMaxHoleCount()) {
+-		// cerr << "CLEARING TOO LARGE A HOLE!" << endl;
+-		return;
+-	}
+-	if (r >= getRows()) {
+-		return;
+-	}
+-	if (c >= getCols()) {
+-		return;
+-	}
+-	if (pixelType.at(r).at(c) != target) {
+-		return;
+-	} else {
++	depthFirstFill(r, c, [&](ulongint r, ulongint c) {
++		counter++;
++		if (counter > getMaxHoleCount()) {
++			// cerr << "CLEARING TOO LARGE A HOLE!" << endl;
++			return false;
++		}
++		if (r >= getRows()) {
++			return false;
++		}
++		if (c >= getCols()) {
++			return false;
++		}
++		if (pixelType.at(r).at(c) != target) {
++			return false;
++		}
+ 		pixelType.at(r).at(c) = type;
+-	}
+-	if ((r > 0) && (c > 0)) {
+-		fillHoleSimple(r-1, c-1, target, type, counter);
+-	}
+-	if (r > 0) {
+-		fillHoleSimple(r-1, c  , target, type, counter);
+-	}
+-	if (r > 0) {
+-		fillHoleSimple(r-1, c+1, target, type, counter);
+-	}
+-	if (c > 0) {
+-		fillHoleSimple(r  , c-1, target, type, counter);
+-	}
+-	fillHoleSimple(r  , c+1, target, type, counter);
+-	if (c > 0) {
+-		fillHoleSimple(r+1, c-1, target, type, counter);
+-	}
+-	fillHoleSimple(r+1, c  , target, type, counter);
+-	fillHoleSimple(r+1, c+1, target, type, counter);
+-
++		return true;
++	});
+ }
+ 
+ 
+@@ -2303,57 +2327,43 @@ void RollImage::fillHoleSimple(ulongint r, ulongint c, int target, int type, int
+ //
+ 
+ void RollImage::fillHoleInfo(HoleInfo& hi, ulongint r, ulongint c, int& counter) {
+-	counter++;
+-	if (counter > 300000) {
+-		cerr << "HOLE TOO BIG " << endl;
+-		return;
+-	}
+-
+-	if (r >= getRows()) {
+-		return;
+-	}
+-	if (c >= getCols()) {
+-		return;
+-	}
++	depthFirstFill(r, c, [&](ulongint r, ulongint c) {
++		counter++;
++		if (counter > 300000) {
++			cerr << "HOLE TOO BIG " << endl;
++			return false;
++		}
+ 
+-	if (pixelType.at(r).at(c) != PIX_NONPAPER) {
+-		return;
+-	} else {
+-		pixelType.at(r).at(c) = PIX_HOLE;
+-	}
+-	if (r < hi.origin.first) {
+-		hi.origin.first = r;
+-	}
+-	if (c < hi.origin.second) {
+-		hi.origin.second = c;
+-	}
+-	if (r > hi.width.first) {
+-		hi.width.first = r;
+-	}
+-	if (c > hi.width.second) {
+-		hi.width.second = c;
+-	}
+-	hi.area++;
+-	hi.centroid.first  += r;
+-	// hi.centroid.second += c + driftCorrection[r];
+-	hi.centroid.second += c;
++		if (r >= getRows()) {
++			return false;
++		}
++		if (c >= getCols()) {
++			return false;
++		}
+ 
+-	if ((r > 0) && (c > 0)) {
+-		fillHoleInfo(hi, r-1, c-1, counter);
+-	}
+-	if (r > 0) {
+-		fillHoleInfo(hi, r-1, c  , counter);
+-		fillHoleInfo(hi, r-1, c+1, counter);
+-	}
+-	if (c > 0) {
+-		fillHoleInfo(hi, r  , c-1, counter);
+-	}
+-	fillHoleInfo(hi, r  , c+1, counter);
+-	if (c > 0) {
+-		fillHoleInfo(hi, r+1, c-1, counter);
+-	}
+-	fillHoleInfo(hi, r+1, c  , counter);
+-	fillHoleInfo(hi, r+1, c+1, counter);
++		if (pixelType.at(r).at(c) != PIX_NONPAPER) {
++			return false;
++		} else {
++			pixelType.at(r).at(c) = PIX_HOLE;
++		}
++		if (r < hi.origin.first) {
++			hi.origin.first = r;
++		}
++		if (c < hi.origin.second) {
++			hi.origin.second = c;
++		}
++		if (r > hi.width.first) {
++			hi.width.first = r;
++		}
++		if (c > hi.width.second) {
++			hi.width.second = c;
++		}
++		hi.area++;
++		hi.centroid.first  += r;
++		// hi.centroid.second += c + driftCorrection[r];
++		hi.centroid.second += c;
++		return true;
++	});
+ }
+ 
+ 
+@@ -2364,72 +2374,58 @@ void RollImage::fillHoleInfo(HoleInfo& hi, ulongint r, ulongint c, int& counter)
+ //
+ 
+ void RollImage::fillTearInfo(TearInfo& ti, ulongint r, ulongint c, int& counter) {
+-	counter++;
+-	if (counter > getMaxTearFill()) {
+-		cerr << "ERROR TEAR TOO LARGE" << endl;
+-		return;
+-	}
+-
+-	if (r >= getRows()) {
+-		return;
+-	}
+-	if (c >= getCols()) {
+-		return;
+-	}
++	depthFirstFill(r, c, [&](ulongint r, ulongint c) {
++		counter++;
++		if (counter > getMaxTearFill()) {
++			cerr << "ERROR TEAR TOO LARGE" << endl;
++			return false;
++		}
+ 
+-	if (pixelType.at(r).at(c)== PIX_NONPAPER) {
+-		pixelType.at(r).at(c) = PIX_TEAR;
+-	} else if (pixelType.at(r).at(c) == PIX_MARGIN) {
+-		pixelType.at(r).at(c) = PIX_TEAR;
+-	} else {
+-		return;
+-	}
++		if (r >= getRows()) {
++			return false;
++		}
++		if (c >= getCols()) {
++			return false;
++		}
+ 
+-	if (ti.origin.first == 0) {
+-		ti.origin.first = r;
+-	} else if (r < ti.origin.first) {
+-		ti.origin.first = r;
+-	}
++		if (pixelType.at(r).at(c)== PIX_NONPAPER) {
++			pixelType.at(r).at(c) = PIX_TEAR;
++		} else if (pixelType.at(r).at(c) == PIX_MARGIN) {
++			pixelType.at(r).at(c) = PIX_TEAR;
++		} else {
++			return false;
++		}
+ 
+-	if (ti.origin.second == 0) {
+-		ti.origin.second = c;
+-	} else if (c < ti.origin.second) {
+-		ti.origin.second = c;
+-	}
++		if (ti.origin.first == 0) {
++			ti.origin.first = r;
++		} else if (r < ti.origin.first) {
++			ti.origin.first = r;
++		}
+ 
+-	if (ti.width.first == 0) {
+-		ti.width.first = r;
+-	} else if (r > ti.width.first) {
+-		ti.width.first = r;
+-	}
++		if (ti.origin.second == 0) {
++			ti.origin.second = c;
++		} else if (c < ti.origin.second) {
++			ti.origin.second = c;
++		}
+ 
+-	if (ti.width.second == 0) {
+-		ti.width.second = c;
+-	} else if (c > ti.width.second) {
+-		ti.width.second = c;
+-	}
++		if (ti.width.first == 0) {
++			ti.width.first = r;
++		} else if (r > ti.width.first) {
++			ti.width.first = r;
++		}
+ 
+-	ti.area++;
+-	ti.centroid.first  += r;
+-	// ti.centroid.second += c + driftCorrection[r];
+-	ti.centroid.second += c ;
++		if (ti.width.second == 0) {
++			ti.width.second = c;
++		} else if (c > ti.width.second) {
++			ti.width.second = c;
++		}
+ 
+-	if ((c > 0) && (r > 0)) {
+-		fillTearInfo(ti, r-1, c-1, counter);
+-	}
+-	if (r > 0) {
+-		fillTearInfo(ti, r-1, c  , counter);
+-		fillTearInfo(ti, r-1, c+1, counter);
+-	}
+-	if (c > 0) {
+-		fillTearInfo(ti, r  , c-1, counter);
+-	}
+-	fillTearInfo(ti, r  , c+1, counter);
+-	if (c > 0) {
+-		fillTearInfo(ti, r+1, c-1, counter);
+-	}
+-	fillTearInfo(ti, r+1, c  , counter);
+-	fillTearInfo(ti, r+1, c+1, counter);
++		ti.area++;
++		ti.centroid.first  += r;
++		// ti.centroid.second += c + driftCorrection[r];
++		ti.centroid.second += c ;
++		return true;
++	});
+ }
+ 
+ 
