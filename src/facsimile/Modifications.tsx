@@ -172,19 +172,15 @@ const ActAccount = ({ modification, label, path, copy, index }: {
                         : dateStatement(date)}
                 </Typography>
             )}
-            {authorisedBy && path && (
-                // The reasons for the authorisation, where it is stated, a click away.
-                <Typography variant='body2' component='div'>
-                    <Arguable path={[...path, 'authorisedBy']}>{capitalised(authorisationWords(modification))}</Arguable>
-                </Typography>
-            )}
             {viewOnly
-                ? !authorisedBy && <Typography variant='body2'>{capitalised(authorisationWords(modification))}</Typography>
-                : (
-                    <MuiBox sx={{ pt: 1 }}>
-                        <LayerAuthorisation copy={copy} index={index} />
-                    </MuiBox>
-                )}
+                ? (
+                    <Typography variant='body2' component='div'>
+                        {authorisedBy && path
+                            ? <Arguable path={[...path, 'authorisedBy']}>{capitalised(authorisationWords(modification))}</Arguable>
+                            : capitalised(authorisationWords(modification))}
+                    </Typography>
+                )
+                : <LayerAuthorisation copy={copy} index={index} />}
         </Stack>
     )
 }

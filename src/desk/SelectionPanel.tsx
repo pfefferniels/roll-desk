@@ -152,12 +152,12 @@ export const SelectionPanel = ({ selection, onClear, copy, children, cite }: Sel
             {copy && !viewOnly && laterLayers.length > 0 && (
                 <Stack spacing={1} sx={{ mt: 1.5 }}>
                     {laterLayers.map(({ index, act }) => (
-                        <Stack key={index} direction='row' spacing={1} alignItems='center'>
-                            <Typography variant='caption' sx={{ flexGrow: 1 }} noWrap>
+                        <Box key={index}>
+                            <Typography variant='caption' fontWeight='bold' component='div' noWrap>
                                 Layer {index + 1}: {purposeOf(act)}
                             </Typography>
                             <LayerAuthorisation copy={copy} index={index} />
-                        </Stack>
+                        </Box>
                     ))}
                 </Stack>
             )}

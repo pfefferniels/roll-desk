@@ -70,7 +70,7 @@ export const AddFeatureDialog = ({ copy, band, open, onClose }: AddFeatureDialog
         text: ''
     })
     const [choice, setChoice] = useState<LayerChoice>(firstChoiceFor('Patch'))
-    const [layer, setLayer] = useState<NewLayer>({ purpose: purposeFor('Patch'), authorisation: 'unstated' })
+    const [layer, setLayer] = useState<NewLayer>({ purpose: purposeFor('Patch'), authorised: false })
 
     if (!edition) return null
 

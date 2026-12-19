@@ -1,12 +1,18 @@
 import { MenuItem, Stack, TextField } from "@mui/material"
 import { FeatureType, ModificationPurpose, RollCopy, modificationPurposes } from "linked-rolls"
-import { AuthorisationChoice, LayerChoice, layersFor } from "./layers"
-import { AuthorisationSelect } from "./AuthorisationField"
+import { useContext } from "react"
+import { EditionContext } from "../edition/EditionContext"
+import { LayerChoice, authorisingAgentOf, layersFor } from "./layers"
+import { AuthorisationSwitch } from "./AuthorisationField"
 
-/** What a new layer is made with: the purpose, and how sure it is that it was authorised. */
+/**
+ * What a new layer is made with: the purpose, and whether it is stated to
+ * be authorised. How certain that is, and why, is said once the layer
+ * stands, with the mark every statement of the edition has.
+ */
 export interface NewLayer {
     purpose: ModificationPurpose
-    authorisation: AuthorisationChoice
+    authorised: boolean
 }
 
 /** The purpose a new layer is first given for a feature of the kind. */
@@ -42,6 +48,7 @@ interface LayerPickerProps {
  * authorised it are asked. A patch is glued on and never punched.
  */
 export const LayerPicker = ({ copy, type, choice, onChoice, layer, onLayer }: LayerPickerProps) => {
+    const { edition } = useContext(EditionContext)
     const existing = type ? layersFor(copy, type) : []
 
     return (
@@ -61,7 +68,7 @@ export const LayerPicker = ({ copy, type, choice, onChoice, layer, onLayer }: La
             </TextField>
 
             {choice.kind === 'new' && (
-                <Stack direction='row' spacing={1}>
+                <Stack direction='row' spacing={2} alignItems='center'>
                     <TextField
                         select
                         size='small'
@@ -74,10 +81,13 @@ export const LayerPicker = ({ copy, type, choice, onChoice, layer, onLayer }: La
                             <MenuItem key={purpose} value={purpose}>{purpose.replaceAll('-', ' ')}</MenuItem>
                         ))}
                     </TextField>
-                    <AuthorisationSelect
-                        value={layer.authorisation}
-                        onChange={authorisation => onLayer({ ...layer, authorisation })}
-                    />
+                    {edition && (
+                        <AuthorisationSwitch
+                            by={authorisingAgentOf(edition, copy).name}
+                            checked={layer.authorised}
+                            onChange={authorised => onLayer({ ...layer, authorised })}
+                        />
+                    )}
                 </Stack>
             )}
         </Stack>

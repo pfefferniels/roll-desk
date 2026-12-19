@@ -5,7 +5,7 @@ import { emptyEdition } from '../edition/EditionContext'
 import { hole } from '../edition/editionFixture'
 import type { EventDimension, UserSelection } from '../desk/RollDesk'
 import { banded, enclosedBy, featureAt, isBand, picked } from './picking'
-import { authorisedAs, authorisingAgentOf, featureActFor, layerOf, layersFor } from './layers'
+import { authorisationWords, authorisingAgentOf, featureActFor, layerOf, layersFor } from './layers'
 import { describeBand, describeFeature, trackWords } from './describe'
 import { addingTo, featureFrom, FeatureFields, movingTo } from './newFeature'
 
@@ -117,17 +117,14 @@ describe('layers', () => {
         expect(featureActFor(copy, { kind: 'new', purpose: 'glossing' })).toEqual({ purpose: 'glossing' })
     })
 
-    it('states an authorisation as asked, keeping earlier reasons', () => {
-        const agent = { name: 'Welte', sameAs: [] }
-        expect(authorisedAs('unstated', agent)).toBeUndefined()
-        expect(authorisedAs('true', agent)).toEqual(agent)
-        const likely = authorisedAs('likely', agent)
-        expect(likely?.['@annotation']?.belief.certainty).toBe('likely')
-
-        const reasoned = { ...agent, '@annotation': { id: 'n', belief: { type: 'belief' as const, id: 'b', certainty: 'possible' as const, reasons: [{ type: 'reason' as const, id: 'r', text: 'letter' }] } } }
-        const restated = authorisedAs('true', { name: 'Other', sameAs: [] }, reasoned as never)
-        expect(restated?.name).toBe('Welte')
-        expect(restated?.['@annotation']?.belief).toMatchObject({ id: 'b', certainty: 'true' })
+    it('says by whom an act is authorised, how certainly, and whether the text follows it', () => {
+        const welte = { name: 'Welte', sameAs: [] }
+        const held = (certainty: 'likely' | 'possible') =>
+            ({ ...welte, '@annotation': { id: 'n', belief: { type: 'belief' as const, id: 'b', certainty, reasons: [] } } })
+        expect(authorisationWords({})).toBe('authorisation not stated: not in the text')
+        expect(authorisationWords({ authorisedBy: welte })).toBe('authorised by Welte')
+        expect(authorisationWords({ authorisedBy: held('likely') })).toBe('authorised by Welte, held likely')
+        expect(authorisationWords({ authorisedBy: held('possible') })).toBe('authorised by Welte, held possible: not in the text')
     })
 
     it('takes the authorising agent from the copy, else from most copies', () => {
@@ -172,10 +169,10 @@ describe('adding to a layer', () => {
         const edition = editionOf(copy)
         const glued = featureFrom(fields('Patch'), band(120, 150, 50))
 
-        const unstated = produce(edition, addingTo(edition, copy, glued, { kind: 'new' }, { purpose: 'technical-improvement', authorisation: 'unstated' }))
+        const unstated = produce(edition, addingTo(edition, copy, glued, { kind: 'new' }, { purpose: 'technical-improvement', authorised: false }))
         expect(describeFeature(unstated, unstated.copies[0]!, chain).notice).toBeUndefined()
 
-        const authorised = produce(edition, addingTo(edition, copy, glued, { kind: 'new' }, { purpose: 'technical-improvement', authorisation: 'true' }))
+        const authorised = produce(edition, addingTo(edition, copy, glued, { kind: 'new' }, { purpose: 'technical-improvement', authorised: true }))
         const [act] = authorised.copies[0]!.modifications
         expect(act && isAuthorised(act)).toBe(true)
         expect(describeFeature(authorised, authorised.copies[0]!, chain).notice)
@@ -187,7 +184,7 @@ describe('adding to a layer', () => {
         const copy = copyWith([], [{ type: 'Alteration', produced: [added] }])
         const edition = editionOf(copy)
         const next = hole('next', 400, 420, 52)
-        const after = produce(edition, addingTo(edition, copy, next, { kind: 'existing', index: 0 }, { purpose: 'technical-improvement', authorisation: 'unstated' }))
+        const after = produce(edition, addingTo(edition, copy, next, { kind: 'existing', index: 0 }, { purpose: 'technical-improvement', authorised: false }))
         expect(after.copies[0]!.modifications).toHaveLength(1)
         expect(layerOf(after.copies[0]!, 'next')).toBe(0)
     })
@@ -198,7 +195,7 @@ describe('adding to a layer', () => {
         const copy = copyWith([chain], [{ type: 'Attachment', added: [glued] }])
         const edition = editionOf(copy)
         const moved: FeatureOrPatch[] = [chain, glued]
-        const after = produce(edition, movingTo(edition, copy, moved, { kind: 'new' }, { purpose: 'repair', authorisation: 'true' }))
+        const after = produce(edition, movingTo(edition, copy, moved, { kind: 'new' }, { purpose: 'repair', authorised: true }))
         const acts = after.copies[0]!.modifications
         expect(acts.map(act => act.type).sort()).toEqual(['Alteration', 'Attachment'])
         expect(acts.every(isAuthorised)).toBe(true)
