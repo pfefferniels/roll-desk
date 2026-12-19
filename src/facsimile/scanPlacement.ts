@@ -51,19 +51,26 @@ const between = <U extends string>(
 ): Quantity<U> => add(from, scale(subtract(to, from), progress))
 
 /**
- * The scan whole and undistorted: across the roll it is drawn at the
- * same scale as along it, and it sits centred on the drawing.
+ * The scan whole, centred on the drawing: across the roll at the same
+ * scale as along it, as long as that leaves it no taller than the
+ * drawing. A roll stretched further along would push the edges of the
+ * scan, and the lanes of the expression with them, off the drawing, so
+ * from there on it is drawn just as tall as the drawing.
  */
 export const wholeScan = (
     { x0, perRow }: Pick<ScanPlacement, 'x0' | 'perRow'>,
     scan: ScanExtent,
     drawingHeight: Svg
-): ScanPlacement => ({
-    x0,
-    perRow,
-    perColumn: perRow,
-    y0: scale(add(drawingHeight, reachOf(perRow, scan.columns)), 0.5)
-})
+): ScanPlacement => {
+    const perColumn = svgPerScanPixel(Math.min(perRow, drawingHeight / scan.columns))
+
+    return {
+        x0,
+        perRow,
+        perColumn,
+        y0: scale(add(drawingHeight, reachOf(perColumn, scan.columns)), 0.5)
+    }
+}
 
 /**
  * One block of the tracker bar spread over the band its lanes occupy,

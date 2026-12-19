@@ -61,7 +61,7 @@ const rowToXOf = (copy: RollCopy, translateX: (x: Millimeters) => Svg) => {
 
 /**
  * The scan of a copy, one strip per block of the bar, `layout` of the
- * way from lying whole and undistorted to being cut into the lanes, or
+ * way from lying whole (see `wholeScan`) to being cut into the lanes, or
  * nothing where the copy's calibration cannot be drawn.
  */
 export const scanLayoutOf = (

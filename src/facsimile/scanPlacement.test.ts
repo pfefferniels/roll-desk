@@ -31,6 +31,11 @@ describe('placing a scan on the drawing', () => {
         expect(scanBox(whole, scan)).toEqual({ x: 0, y: 100, width: 1000, height: 400 })
     })
 
+    it('draws the scan no taller than the drawing, however far the roll is stretched', () => {
+        const stretched = wholeScan({ x0: svg(0), perRow: svgPerScanPixel(2) }, scan, drawingHeight)
+        expect(scanBox(stretched, scan)).toEqual({ x: 0, y: 0, width: 16000, height: 600 })
+    })
+
     it('centres the whole scan on the drawing', () => {
         const box = scanBox(whole, scan)
         expect(add(box.y, scale(box.height, 0.5))).toEqual(drawingHeight / 2)
