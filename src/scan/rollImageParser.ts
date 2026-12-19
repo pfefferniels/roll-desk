@@ -1,4 +1,4 @@
-import type { HoleAnalysis } from 'linked-rolls'
+import type { AnalysedBox, HoleAnalysis } from 'linked-rolls'
 import type { GreenChannel } from './greenChannel'
 
 /**
@@ -15,6 +15,8 @@ export interface RollImageParser {
     _rip_load_row: (row: number) => number
     /** The analysis as JSON, or 0 if it failed. */
     _rip_analyse: (rollType: number, aspect: number, dpi: number) => number
+    /** The holes the rows loaded since the last call complete, as JSON. */
+    _rip_take_holes: () => number
     _rip_error: () => number
     _rip_end: () => void
 }
@@ -47,7 +49,12 @@ export interface AnalysisOptions {
 }
 
 export type AnalysisProgress =
-    | { stage: 'reading', rows: number, of: number }
+    /**
+     * How many rows of how many are read, how wide they are, and the holes
+     * those read since the last report complete: a first sight of them,
+     * which the analysis that follows decides on.
+     */
+    | { stage: 'reading', rows: number, of: number, cols: number, holes: AnalysedBox[] }
     | { stage: 'analysing', step: string }
 
 /**
@@ -79,7 +86,8 @@ export const analyseGreenChannel = async (
                 parser.HEAPU8.set(band.data.subarray(r * channel.cols, (r + 1) * channel.cols), row)
                 if (!parser._rip_load_row(band.row + r)) failed()
             }
-            onProgress?.({ stage: 'reading', rows: band.row + band.height, of: channel.rows })
+            const holes = JSON.parse(parser.UTF8ToString(parser._rip_take_holes())) as AnalysedBox[]
+            onProgress?.({ stage: 'reading', rows: band.row + band.height, of: channel.rows, cols: channel.cols, holes })
         }
         return JSON.parse(parser.UTF8ToString(parser._rip_analyse(rollType, aspect, dpi) || failed())) as HoleAnalysis
     }
