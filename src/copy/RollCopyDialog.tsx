@@ -11,7 +11,8 @@ import { noSpeed, PaperSpeedFields, paperSpeedOf, SpeedInput, speedInputOf, Syst
 import { featureSourceOf, noSource, SourceFields, SourceInput, sourceInputOf } from "./SourceFields";
 import { ReservationList } from "../accounts/Reservations";
 import { CarriedVersions } from "./CarriedVersions";
-import { isScanFile, progressLabel, readScan } from "../scan/scanCopy";
+import { isScanFile, progressLabel, readScan, scanKindOf, scanSourceOf } from "../scan/scanCopy";
+import type { CisOrientation } from "../scan/cis";
 import type { AnalysisProgress } from "../scan/rollImageParser";
 import { HoleStream } from "../scan/HoleStream";
 import { FileDrop } from "./FileDrop";
@@ -180,6 +181,8 @@ export const RollCopyDialog = ({ open, copy, onClose, onDone }: RollCopyDialogPr
     const [mode, setMode] = useState<ReadMode>('file')
     const [scanUrl, setScanUrl] = useState('')
     const [sourceShown, setSourceShown] = useState(false)
+    // Which way a CIS scan was made, where not leader first with the bass on the left.
+    const [orientation, setOrientation] = useState<CisOrientation>({})
     const [progress, setProgress] = useState<AnalysisProgress>()
     // The holes found while a scan is read, and how far it is read.
     const [stream, setStream] = useState<{ holes: readonly AnalysedBox[], read: number, cols: number }>()
@@ -215,6 +218,7 @@ export const RollCopyDialog = ({ open, copy, onClose, onDone }: RollCopyDialogPr
             setMode('file')
             setScanUrl('')
             setSourceShown(false)
+            setOrientation({})
             setProgress(undefined)
             setStream(undefined)
             analysis.current?.abort()
@@ -344,7 +348,10 @@ export const RollCopyDialog = ({ open, copy, onClose, onDone }: RollCopyDialogPr
         }
 
         if (mode === 'file' && !rollFile && !scanFile) {
-            setError('Please choose a scan (.tif), an analysis (.txt), a Spencer e-roll (.bar) or an e-roll (.mid).')
+            setError(chosen.some(file => /\.mrsc$/i.test(file.name))
+                // In reflected light a hole is the colour of what lies behind it.
+                ? 'An .mrsc shows the roll in reflected light; its holes are read from the .mrs of the same scan.'
+                : 'Please choose a scan (.tif, .mrs, .cis), an analysis (.txt), a Spencer e-roll (.bar) or an e-roll (.mid).')
             return
         }
         if (mode === 'iiif' && !url) {
@@ -364,7 +371,7 @@ export const RollCopyDialog = ({ open, copy, onClose, onDone }: RollCopyDialogPr
                 // Grows as the holes are found; the stream draws it as it stands.
                 const streamed: AnalysedBox[] = []
                 rollCopy = await readScan(
-                    scanFile ? { kind: 'tiff', file: scanFile } : { kind: 'iiif', url },
+                    scanFile ? scanSourceOf(scanFile, orientation) : { kind: 'iiif', url },
                     system,
                     found => {
                         if (found.stage === 'reading') {
@@ -476,8 +483,8 @@ export const RollCopyDialog = ({ open, copy, onClose, onDone }: RollCopyDialogPr
                                 {mode === 'file' && (
                                     <FileDrop
                                         files={files}
-                                        accept='.tif,.tiff,.txt,.bar,.ann,.mid'
-                                        hint='.tif scan · .txt analysis · .bar with .ann · .mid'
+                                        accept='.tif,.tiff,.mrs,.cis,.txt,.bar,.ann,.mid'
+                                        hint='.tif, .mrs or .cis scan · .txt analysis · .bar with .ann · .mid'
                                         onChange={chosenFiles => {
                                             setFiles(chosenFiles)
                                             // Spencer's Welte e-rolls are Licensee rolls
@@ -503,6 +510,20 @@ export const RollCopyDialog = ({ open, copy, onClose, onDone }: RollCopyDialogPr
                                     <Typography variant='caption' color='text.secondary'>
                                         Analysed in the browser by roll-image-parser (CC BY-NC-SA 4.0), in 1–2 min.
                                     </Typography>
+                                )}
+                                {scanFile && scanKindOf(scanFile) === 'cis' && (
+                                    <ToggleButtonGroup
+                                        fullWidth
+                                        size='small'
+                                        value={(['fromEnd', 'bassOnRight'] as const).filter(way => orientation[way])}
+                                        onChange={(_, ways: (keyof CisOrientation)[]) => setOrientation({
+                                            fromEnd: ways.includes('fromEnd'),
+                                            bassOnRight: ways.includes('bassOnRight')
+                                        })}
+                                    >
+                                        <ToggleButton value='fromEnd'>Scanned from the end</ToggleButton>
+                                        <ToggleButton value='bassOnRight'>Bass on the right</ToggleButton>
+                                    </ToggleButtonGroup>
                                 )}
                                 {erollFile && (
                                     <>

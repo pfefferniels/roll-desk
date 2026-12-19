@@ -1,9 +1,34 @@
 import { readFromHoleAnalysis, RollCopy, TrackerBar } from 'linked-rolls'
 import { analyseScan, ScanSource } from './analyseScan'
+import type { CisOrientation } from './cis'
 import { AnalysisProgress, parsesRollsFor } from './rollImageParser'
 
-/** Whether a file is a scan the desk analyses itself: an uncompressed TIFF, as Stanford's are. */
-export const isScanFile = (file: Pick<File, 'name'>): boolean => /\.tiff?$/i.test(file.name)
+/**
+ * The scans the desk analyses itself, by the endings of their names:
+ * an uncompressed TIFF, as Stanford's are, the transmitted-light scan
+ * of the Berner Fachhochschule's scanner, and a scan of the
+ * rollscanners group's. The last two are first put onto the parser's
+ * grid, as rollscan2image does it.
+ */
+const SCAN_KINDS = { tif: 'tiff', tiff: 'tiff', mrs: 'mrs', cis: 'cis' } as const
+
+type ScanKind = typeof SCAN_KINDS[keyof typeof SCAN_KINDS]
+
+export const scanKindOf = (file: Pick<File, 'name'>): ScanKind | undefined => {
+    const ending = /\.([a-z]+)$/i.exec(file.name)?.[1]?.toLowerCase()
+    return ending !== undefined && ending in SCAN_KINDS ? SCAN_KINDS[ending as keyof typeof SCAN_KINDS] : undefined
+}
+
+export const isScanFile = (file: Pick<File, 'name'>): boolean => scanKindOf(file) !== undefined
+
+/** A scan file as the analysis takes it; `orientation` says which way a CIS scan was made. */
+export const scanSourceOf = (file: File, orientation: CisOrientation = {}): ScanSource => {
+    const kind = scanKindOf(file) ?? 'tiff'
+    return kind === 'cis' ? { kind, file, orientation } : { kind, file }
+}
+
+/** The resolution of a scan put onto the parser's grid; a TIFF or an image service is taken as Stanford's. */
+const PREPARED_DPI = 300
 
 /**
  * The image service a URL names, by its base: the URL as given, or as
@@ -33,6 +58,8 @@ export const readScan = async (
         throw new Error(`The scan parser reads red and green Welte and Welte Licensee rolls, not rolls for ${system.id}.`)
     }
     const scanned: ScanSource = source.kind === 'iiif' ? { kind: 'iiif', url: imageServiceOf(source.url) } : source
-    const { analysis } = await analyseScan({ source: scanned, system: system.id }, onProgress, signal)
+    const prepared = scanned.kind === 'mrs' || scanned.kind === 'cis'
+    const { analysis } = await analyseScan(
+        { source: scanned, system: system.id, ...(prepared && { dpi: PREPARED_DPI }) }, onProgress, signal)
     return readFromHoleAnalysis(analysis, { system, ...(scanned.kind === 'iiif' && { scan: scanned.url }) })
 }

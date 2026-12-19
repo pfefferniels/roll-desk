@@ -8,9 +8,9 @@ a row at a time. It returns the analysis as JSON, which linked-rolls'
 `readFromHoleAnalysis` reads as a copy.
 
 ```
-TIFF (File) ──┐
-              ├─► worker: green channel, in bands ─► parser (WASM) ─► HoleAnalysis (JSON) ─► readFromHoleAnalysis
-IIIF service ─┘
+TIFF (File) ─────────────────────────┐
+MRS, CIS (File) ─► put on 300 dpi ───┼─► worker: green channel, in bands ─► parser (WASM) ─► HoleAnalysis (JSON) ─► readFromHoleAnalysis
+IIIF service ────────────────────────┘
    ├─ the TIFF the library offers beside it, by HTTP ranges
    └─ else its tiles at full size
 ```
@@ -18,8 +18,8 @@ IIIF service ─┘
 | File | Content |
 |---|---|
 | `build.sh` | Fetches the parser at a fixed commit and runs its `wasm/build.sh` into `public/roll-image-parser/` |
-| `../src/scan/` | Reading the scan (`tiff.ts`, `iiif.ts`), driving the parser (`rollImageParser.ts`), the worker (`analyseScan.ts`), the copy (`scanCopy.ts`) |
-| `../src/copy/RollCopyDialog.tsx` | Add Roll Copy: a TIFF, or the URL of an IIIF image service, analysed on Save |
+| `../src/scan/` | Reading the scan (`tiff.ts`, `iiif.ts`, `mrs.ts`, `cis.ts`), driving the parser (`rollImageParser.ts`), the worker (`analyseScan.ts`), the copy (`scanCopy.ts`) |
+| `../src/copy/RollCopyDialog.tsx` | Add Roll Copy: a scan file, or the URL of an IIIF image service, analysed on Save |
 
 ```
 source emsdk/emsdk_env.sh
@@ -37,7 +37,36 @@ licensed CC BY-NC-SA 4.0, the desk MIT. The deploy workflow builds it
 | TIFF | Uncompressed, 8 bits a sample, RGB or grey, in strips (as Stanford's). Read slice by slice from the file, never held whole |
 | IIIF, as a file | Where the manifest of the object offers a TIFF of the scan (`rendering`; Stanford's offer the green channel), that file is read instead of the tiles: the scanner's own pixels, half the bytes, nothing for the server to render or the desk to decode. The server must send byte ranges and allow the desk to ask (CORS). The file is taken only if it has the size of the service's image and shows what two bands of its tiles show, so that a file lying mirrored is not read. Stanford is the one library whose manifest is found from the address of the image service |
 | IIIF, as tiles | Otherwise: tiles at full size (scale factor 1). PNG where the server renders tiles (level 1/2); a JPEG blurs hole edges across the threshold |
-| Resolution | 300 dpi along and across, which the parser assumes |
+| MRS | The transmitted-light `.mrs` of the Berner Fachhochschule's scanner, with its roll-type trailer. Not the `.mrsc`: in reflected light a hole is the colour of the backing |
+| CIS | The rollscanners group's `.CIS`, header of 2002 or 2003; the holes channel. Leader first and bass on the left, or said otherwise in the dialog |
+| Resolution | 300 dpi along and across, which the parser assumes. An MRS or CIS scan is put on that grid first |
+
+## Scanner files
+
+`mrs.ts` and `cis.ts` are ports of
+[rollscan2image](https://github.com/pfefferniels/rollscan2image)'s
+`mrs2roll.py` and `cis2roll.py`, which give the reasons: the scan is
+resampled to square pixels of 300 dpi and the paper centred on 4096
+columns.
+
+| | MRS | CIS |
+|---|---|---|
+| Scale across | Measured: the roll's own tracker grid (comb fit) against the track pitch of the trailer | The header's dpi |
+| Scale along | 0.2 mm a line | The header's lines per inch, by the encoder division |
+| Besides | The camera's cubic distortion across the roll is undone | Speckles dropped (3×3 opening), the scanner bed painted out |
+| Left out | Skew, which the Python tools report and do not correct | The same, and the pitch check |
+
+Checked against the Python tools, pixel for pixel:
+
+| Scans | Result |
+|---|---|
+| Synthetic `.mrs` (three: with and without a measurable distortion) | identical to `mrs2roll.py` |
+| Synthetic `.CIS` (both headers, bi-colour, twin, turned, mirrored, shrunk either way) | identical to `cis2roll.py`, but for the last line of a punch that ends on one of its blocks of 4000 rows: its opening looks one line beyond a block where it needs two, which is put right here |
+| `WR0225_02` (`.mrs`, red Welte, 2048×44,000 px to 4096×103,937) | identical |
+| Twelve `.CIS` of [PlaySK](https://github.com/nai-kon/PlaySK-Piano-Roll-Reader) (Welte Licensee rolls and its test scans: both headers, bi-colour, twin, turned, mirrored, stretched up to tenfold along) | identical to `cis2roll.py` with two lines beyond a block |
+
+In Chromium, Add Roll Copy reads `WR0225_02.mrs` in 15 s and a Welte
+Licensee `.CIS` scanned from the end (3648×153,921 px) in 23 s.
 
 ## Checked on
 

@@ -13,12 +13,13 @@ export interface RowBand {
 /**
  * A scan as the parser takes it: its size, and its rows handed over a
  * band at a time from the top, so that the whole image never has to be
- * held twice. A scan of a roll runs to some hundred thousand rows.
+ * held twice. A scan of a roll runs to some hundred thousand rows. The
+ * bands are waited for where they are read from a file or fetched.
  */
 export interface GreenChannel {
     rows: number
     cols: number
-    bands: () => AsyncIterable<RowBand>
+    bands: () => AsyncIterable<RowBand> | Iterable<RowBand>
 }
 
 /** The green byte of every pixel of RGB(A) or grey samples, packed `samples` to a pixel. */
