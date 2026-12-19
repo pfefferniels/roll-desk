@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { write } from 'midifile-ts'
 import { featuresOf, mm, RollCopy, seconds, systemOf, welteT100 } from 'linked-rolls'
-import { addingCopy, isRollFile, placeOnPaper, readEroll, suggestedPlacement } from './RollCopyDialog'
+import { addingCopy, isRollFile, placeOnPaper, prefilledSourceKind, readEroll, suggestedPlacement } from './RollCopyDialog'
 import { emptyEdition } from '../edition/EditionContext'
 import { editionReducer, editionState } from '../edition/editionReducer'
 import { hole } from '../edition/editionFixture'
@@ -17,6 +17,36 @@ describe('the files the dialog reads a roll from', () => {
 
     it('leaves the settings file beside a Spencer e-roll to the speed it suggests', () => {
         expect(isRollFile(named('W225E.ann'))).toBe(false)
+    })
+})
+
+describe('the source a new copy is prefilled with', () => {
+    it('is a hole analysis for a scan, an analysis or a Spencer e-roll', () => {
+        expect(prefilledSourceKind('file', [named('roll.tif')], '')).toBe('analysis')
+        expect(prefilledSourceKind('file', [named('roll_analysis.txt')], '')).toBe('analysis')
+        expect(prefilledSourceKind('file', [named('W225E.bar'), named('W225E.ann')], '')).toBe('analysis')
+    })
+
+    it('is left to an e-roll, which says for itself how it was read', () => {
+        expect(prefilledSourceKind('file', [named('roll.mid')], '')).toBe('')
+    })
+
+    it('is nothing while no roll is chosen', () => {
+        expect(prefilledSourceKind('file', [], '')).toBe('')
+        expect(prefilledSourceKind('file', [named('W225E.ann')], '')).toBe('')
+        expect(prefilledSourceKind('iiif', [], '  ')).toBe('')
+    })
+
+    it('is a hole analysis for a scan on an image service', () => {
+        expect(prefilledSourceKind('iiif', [], 'https://example.org/iiif/roll')).toBe('analysis')
+    })
+
+    it('ignores the files once a scan on an image service is chosen', () => {
+        expect(prefilledSourceKind('iiif', [named('roll.tif')], '')).toBe('')
+    })
+
+    it('is a recording for a copy without a file', () => {
+        expect(prefilledSourceKind('none', [named('roll.tif')], '')).toBe('recording')
     })
 })
 

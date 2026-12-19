@@ -1,7 +1,7 @@
-import { MusicNote } from "@mui/icons-material";
-import { Alert, Button, CircularProgress, DialogTitle, DialogContent, Dialog, DialogActions, FormControl, InputLabel, LinearProgress, MenuItem, Select, TextField, Typography, Divider, Stack } from "@mui/material";
+import { ExpandLess, ExpandMore } from "@mui/icons-material";
+import { Alert, Box, Button, CircularProgress, DialogTitle, DialogContent, Dialog, DialogActions, FormControl, InputLabel, LinearProgress, MenuItem, Select, TextField, Typography, Stack, ToggleButton, ToggleButtonGroup } from "@mui/material";
 import { useContext, useEffect, useRef, useState } from "react";
-import { addCopy, alignCopy, alignmentFor, assignObject, clearSource, createVersion, EditionOp, KeeperAssignment, Millimeters, mm, nameCopy, ObjectAssumption, PaperSpeed, paperSpeedOfSpencerAnn, readFromPhillipsEroll, readFromSpencerBar, readFromStanfordAton, readSpencerAnn, Edition, RollCopy, Seconds, stateSource, systemOf, TrackerBar, welteLicensee, welteT100 } from "linked-rolls";
+import { AnalysedBox, addCopy, alignCopy, alignmentFor, assignObject, clearSource, createVersion, EditionOp, KeeperAssignment, Millimeters, mm, nameCopy, ObjectAssumption, PaperSpeed, paperSpeedOfSpencerAnn, readFromPhillipsEroll, readFromSpencerBar, readFromStanfordAton, readSpencerAnn, Edition, RollCopy, Seconds, SourceKind, sourceLabels, stateSource, systemOf, TrackerBar, welteLicensee, welteT100 } from "linked-rolls";
 import { paperAt, WELTE_SPOOL } from "welte-mignon-emulator";
 import { EditionContext } from "../edition/EditionContext";
 import { useSnackbar } from "../desk/SnackbarContext";
@@ -13,6 +13,8 @@ import { ReservationList } from "../accounts/Reservations";
 import { CarriedVersions } from "./CarriedVersions";
 import { isScanFile, progressLabel, readScan } from "../scan/scanCopy";
 import type { AnalysisProgress } from "../scan/rollImageParser";
+import { HoleStream } from "../scan/HoleStream";
+import { FileDrop } from "./FileDrop";
 
 interface RollCopyDialogProps {
     open: boolean
@@ -126,6 +128,33 @@ const adopted = (suggestion: Suggestion): ObjectAssumption<PaperSpeed> => ({
     }
 })
 
+/** Where a new copy is read from: a file, a scan on an image service, or nothing at all. */
+export type ReadMode = 'file' | 'iiif' | 'none'
+
+const readModeLabels: Record<ReadMode, string> = {
+    file: 'File',
+    iiif: 'IIIF scan',
+    none: 'No file'
+}
+
+/**
+ * The kind of source a new copy is prefilled with until the editor
+ * states one: a hole analysis where its holes come from a scan or from
+ * a list somebody measured on one, a recording where it has no file.
+ * An e-roll says for itself how it was read, so nothing is prefilled.
+ */
+export const prefilledSourceKind = (mode: ReadMode, files: readonly File[], url: string): SourceKind | '' => {
+    if (mode === 'none') return 'recording'
+    if (mode === 'iiif') return url.trim() ? 'analysis' : ''
+    const read = files.find(isRollFile) ?? files.find(isScanFile)
+    return read && !read.name.endsWith('.mid') ? 'analysis' : ''
+}
+
+/** A heading over a group of fields. */
+const Section = ({ title }: { title: string }) => (
+    <Typography variant='overline' color='text.secondary' sx={{ lineHeight: 1.5 }}>{title}</Typography>
+)
+
 /** The operations applied as one, so that undoing takes them back together. */
 const together = (...ops: EditionOp[]): EditionOp => draft => ops.forEach(op => op(draft))
 
@@ -148,8 +177,12 @@ export const RollCopyDialog = ({ open, copy, onClose, onDone }: RollCopyDialogPr
     const [placement, setPlacement] = useState<Placement>('spool')
     const [placementChosen, setPlacementChosen] = useState(false)
     const [tried, setTried] = useState<{ file: File, found: ReturnType<typeof suggestedPlacement> }>()
+    const [mode, setMode] = useState<ReadMode>('file')
     const [scanUrl, setScanUrl] = useState('')
+    const [sourceShown, setSourceShown] = useState(false)
     const [progress, setProgress] = useState<AnalysisProgress>()
+    // The holes found while a scan is read, and how far it is read.
+    const [stream, setStream] = useState<{ holes: readonly AnalysedBox[], read: number, cols: number }>()
     // Stops an analysis of a scan still running when the dialog is left.
     const analysis = useRef<AbortController>(undefined)
     const { setMessage } = useSnackbar()
@@ -179,15 +212,18 @@ export const RollCopyDialog = ({ open, copy, onClose, onDone }: RollCopyDialogPr
             setPlacement('spool')
             setPlacementChosen(false)
             setTried(undefined)
+            setMode('file')
             setScanUrl('')
+            setSourceShown(false)
             setProgress(undefined)
+            setStream(undefined)
             analysis.current?.abort()
         }
     }, [open, copy, editionBar])
 
     useEffect(() => {
         let stale = false
-        suggestedSpeed(files)
+        suggestedSpeed(mode === 'file' ? files : [])
             .then(found => {
                 if (stale) return
                 setSuggestion(found)
@@ -196,10 +232,13 @@ export const RollCopyDialog = ({ open, copy, onClose, onDone }: RollCopyDialogPr
             // A speed that cannot be read leaves the field as the user typed it.
             .catch((error: unknown) => console.warn('No speed could be suggested:', error))
         return () => { stale = true }
-    }, [files, speedTyped])
+    }, [files, mode, speedTyped])
 
-    const rollFile = files.find(isRollFile)
-    const scanFile = files.find(isScanFile)
+    // Only what the chosen way of reading gives counts.
+    const chosen = mode === 'file' ? files : []
+    const url = mode === 'iiif' ? scanUrl.trim() : ''
+    const rollFile = chosen.find(isRollFile)
+    const scanFile = chosen.find(isScanFile)
     const erollFile = rollFile?.name.endsWith('.mid') ? rollFile : undefined
 
     // An e-roll is tried both ways against the reference copy, and the
@@ -219,11 +258,17 @@ export const RollCopyDialog = ({ open, copy, onClose, onDone }: RollCopyDialogPr
         return () => { stale = true }
     }, [erollFile, edition, system, placementChosen])
 
+    // The source as the editor stated it, or as the way of reading prefills it.
+    const shownSource: SourceInput = copy || sourceTyped
+        ? source
+        : { ...source, kind: prefilledSourceKind(mode, files, scanUrl) }
+    const sourceOpen = Boolean(copy) || mode === 'none' || sourceShown
+
     const placementHint = !erollFile || tried?.file !== erollFile
         ? undefined
         : tried.found
-            ? `Tried against the reference copy: as from a roll reader ${tried.found.matched.spool} notes are found there, as from a scan ${tried.found.matched.constant}.`
-            : 'There is no copy to try the file against yet. Phillips\u2019s e-rolls come from a roll reader.'
+            ? `Notes matched on the reference copy: reader ${tried.found.matched.spool}, scan ${tried.found.matched.constant}.`
+            : 'Nothing to compare with yet; Phillips\u2019s e-rolls come from a roll reader.'
 
     /**
      * The keeper as typed, or nothing where no name is given. A belief the
@@ -254,7 +299,7 @@ export const RollCopyDialog = ({ open, copy, onClose, onDone }: RollCopyDialogPr
         // A copy already in the edition is described again without
         // reading its file in again.
         if (copy) {
-            const stated = featureSourceOf(source, copy.readFrom)
+            const stated = featureSourceOf(shownSource, copy.readFrom)
             const keeperOfCopy = keeperStated(copy.keeper)
             apply(together(
                 stated ? stateSource(copy.id, stated) : clearSource(copy.id),
@@ -273,10 +318,10 @@ export const RollCopyDialog = ({ open, copy, onClose, onDone }: RollCopyDialogPr
 
         // A copy nobody can reach, known only from a recording, has no
         // file to read and no version of its own; what it carries is stated.
-        if (!rollFile && !scanFile && !scanUrl.trim()) {
-            const stated = featureSourceOf(source)
+        if (mode === 'none') {
+            const stated = featureSourceOf(shownSource)
             if (!stated) {
-                setError('Please select a roll file or a scan, or state the source of a copy known without one.')
+                setError('Please state the source of a copy known without a file.')
                 return
             }
             const speedOfCopy = speedStated()
@@ -298,6 +343,15 @@ export const RollCopyDialog = ({ open, copy, onClose, onDone }: RollCopyDialogPr
             return
         }
 
+        if (mode === 'file' && !rollFile && !scanFile) {
+            setError('Please choose a scan (.tif), an analysis (.txt), a Spencer e-roll (.bar) or an e-roll (.mid).')
+            return
+        }
+        if (mode === 'iiif' && !url) {
+            setError('Please give the address of the scan\u2019s IIIF image service.')
+            return
+        }
+
         setError(undefined)
         setLoading(true)
 
@@ -307,10 +361,18 @@ export const RollCopyDialog = ({ open, copy, onClose, onDone }: RollCopyDialogPr
             if (!rollFile) {
                 // A scan, whose holes the desk finds itself.
                 analysis.current = new AbortController()
+                // Grows as the holes are found; the stream draws it as it stands.
+                const streamed: AnalysedBox[] = []
                 rollCopy = await readScan(
-                    scanFile ? { kind: 'tiff', file: scanFile } : { kind: 'iiif', url: scanUrl.trim() },
+                    scanFile ? { kind: 'tiff', file: scanFile } : { kind: 'iiif', url },
                     system,
-                    setProgress,
+                    found => {
+                        if (found.stage === 'reading') {
+                            streamed.push(...found.holes)
+                            setStream({ holes: streamed, read: found.rows, cols: found.cols })
+                        }
+                        setProgress(found)
+                    },
                     analysis.current.signal
                 )
             }
@@ -339,7 +401,7 @@ export const RollCopyDialog = ({ open, copy, onClose, onDone }: RollCopyDialogPr
             // A reader that knows how it read the roll says so itself;
             // the dialog only overrides that where the editor stated one,
             // and keeps who read it.
-            const stated = featureSourceOf(source, rollCopy.readFrom) ?? rollCopy.readFrom
+            const stated = featureSourceOf(shownSource, rollCopy.readFrom) ?? rollCopy.readFrom
             if (stated) rollCopy.readFrom = stated
 
             // How the copy will lie on the reference copy is said once it is
@@ -358,15 +420,16 @@ export const RollCopyDialog = ({ open, copy, onClose, onDone }: RollCopyDialogPr
         } finally {
             setLoading(false)
             setProgress(undefined)
+            setStream(undefined)
         }
     };
 
     const speedHint = speedTyped
         ? undefined
         : suggestion
-            ? `Prefilled from ${suggestion.source}.`
+            ? `From ${suggestion.source}.`
             : system.id !== editionBar.id
-                ? 'A copy cut for another system carries a tempo of its own; state it if the label or the file gives one.'
+                ? 'Another system: state the tempo its label gives.'
                 : undefined
 
     const close = () => {
@@ -375,158 +438,181 @@ export const RollCopyDialog = ({ open, copy, onClose, onDone }: RollCopyDialogPr
     }
 
     return (
-        <Dialog open={open} onClose={close}>
+        <Dialog open={open} onClose={close} maxWidth='sm' fullWidth>
             <DialogTitle>{copy ? 'Edit Roll Copy' : 'Add Roll Copy'}</DialogTitle>
             <DialogContent>
-                <Stack spacing={1.5} sx={{ pt: 1 }}>
-                    {error && <Alert severity="error">{error}</Alert>}
-
-                    <TextField
-                        size='small'
-                        value={keeper}
-                        onChange={e => setKeeper(e.target.value)}
-                        placeholder='e. g. Stanford University Libraries'
-                        label='Holding institution'
-                    />
-                    <TextField
-                        size='small'
-                        value={keeperAuthority}
-                        onChange={e => setKeeperAuthority(e.target.value)}
-                        placeholder='e. g. https://d-nb.info/gnd/…'
-                        label='Authority record (GND, Wikidata, ISIL)'
-                    />
-
-                    <TextField
-                        size='small'
-                        value={copySiglum}
-                        onChange={e => setCopySiglum(e.target.value)}
-                        placeholder='e. g. W1'
-                        label='Siglum of the copy'
-                    />
-
-                    {!copy && (
-                        <>
-                            <Typography variant='overline' color='text.secondary'>Production</Typography>
-                            <SystemSelect value={system} onChange={setSystem} />
-                            <PaperSpeedFields
-                                value={speed}
-                                onChange={input => {
-                                    setSpeed(input)
-                                    setSpeedTyped(true)
-                                }}
-                            />
-                            {speedHint && (
-                                <Typography variant='caption' color='text.secondary'>{speedHint}</Typography>
-                            )}
-                        </>
-                    )}
-
-                    <Divider flexItem />
-                    <Typography variant='overline' color='text.secondary'>Source of the features</Typography>
-                    <SourceFields
-                        value={source}
-                        onChange={input => {
-                            setSource(input)
-                            setSourceTyped(true)
-                        }}
-                    />
-                    {copy && <ReservationList copy={{ ...copy, readFrom: featureSourceOf(source, copy.readFrom) }} />}
-                    {copy && (
-                        <>
-                            <Divider flexItem />
-                            <CarriedVersions copyId={copy.id} />
-                        </>
-                    )}
-
-                    {!copy && (
-                        <>
-                            <Divider flexItem />
-                            <Button variant="outlined" component="label" startIcon={<MusicNote />}>
-                                {files.length > 0
-                                    ? files.map(file => file.name).join(', ')
-                                    : 'Upload a Scan (.tif), Roll Analysis (.txt), Spencer E-Roll (.bar with its .ann) or E-Roll MIDI (.mid)'}
-                                <input
-                                    type="file"
-                                    hidden
-                                    multiple
-                                    accept=".tif,.tiff,.txt,.bar,.ann,.mid"
-                                    onChange={(e) => {
-                                        const chosen = Array.from(e.target.files ?? [])
-                                        setFiles(chosen)
-                                        // Spencer's Welte e-rolls are Licensee rolls
-                                        if (chosen.some(file => file.name.endsWith('.bar'))) setSystem(welteLicensee)
-                                        const roll = chosen.find(isRollFile) ?? chosen.find(isScanFile)
-                                        // A hole list somebody measured on a scan. An
-                                        // e-roll from a roll reader says for itself
-                                        // that it was played on Phillips's, and says
-                                        // who read it, so leaving the field empty
-                                        // keeps the more it knows.
-                                        if (roll && !roll.name.endsWith('.mid') && !sourceTyped) {
-                                            setSource(current => ({ ...current, kind: 'analysis' }))
-                                        }
-                                    }}
-                                />
-                            </Button>
-                            <TextField
-                                size='small'
-                                value={scanUrl}
-                                onChange={e => {
-                                    setScanUrl(e.target.value)
-                                    if (e.target.value.trim() && !sourceTyped) {
-                                        setSource(current => ({ ...current, kind: 'analysis' }))
-                                    }
-                                }}
-                                disabled={files.some(file => isRollFile(file) || isScanFile(file))}
-                                placeholder='e. g. https://stacks.stanford.edu/image/iiif/…/info.json'
-                                label='Or analyse a scan from its IIIF image service'
-                            />
-                            {(scanFile || (!rollFile && scanUrl.trim())) && (
-                                <Typography variant='caption' color='text.secondary'>
-                                    The holes are found here, in the browser, by roll-image-parser (CC BY-NC-SA 4.0).
-                                    A long roll takes a minute or two and most of a gigabyte of memory.
-                                </Typography>
-                            )}
-                            {erollFile && (
-                                <>
-                                    <FormControl size='small' fullWidth>
-                                        <InputLabel id='eroll-placement'>The e-roll was written from</InputLabel>
-                                        <Select
-                                            labelId='eroll-placement'
-                                            label='The e-roll was written from'
-                                            value={placement}
-                                            onChange={event => {
-                                                setPlacement(event.target.value)
-                                                setPlacementChosen(true)
-                                            }}
-                                        >
-                                            {(Object.keys(placementLabels) as Placement[]).map(way => (
-                                                <MenuItem key={way} value={way}>{placementLabels[way]}</MenuItem>
-                                            ))}
-                                        </Select>
-                                    </FormControl>
-                                    {placementHint && (
-                                        <Typography variant='caption' color='text.secondary'>{placementHint}</Typography>
-                                    )}
-                                </>
-                            )}
-                            <Typography variant='caption' color='text.secondary'>
-                                A copy known only from a recording needs no file: state its source above
-                                and save, then say which versions it carries.
-                            </Typography>
-                        </>
-                    )}
-                </Stack>
-            </DialogContent>
-            <DialogActions>
-                {progress && (
-                    <Stack spacing={0.5} sx={{ flex: 1, mx: 2 }}>
+                {progress ? (
+                    // While a scan is analysed, the holes found take the place of the form.
+                    <Stack spacing={1.5} sx={{ pt: 1 }}>
+                        {stream && (
+                            <HoleStream holes={stream.holes} read={stream.read} cols={stream.cols} whole={progress.stage === 'analysing'} />
+                        )}
                         <LinearProgress
                             variant={progress.stage === 'reading' ? 'determinate' : 'indeterminate'}
                             value={progress.stage === 'reading' ? 100 * progress.rows / Math.max(progress.of, 1) : undefined}
                         />
                         <Typography variant='caption' color='text.secondary'>{progressLabel(progress)}</Typography>
                     </Stack>
+                ) : (
+                    <Stack spacing={2} sx={{ pt: 1 }}>
+                        {error && <Alert severity="error">{error}</Alert>}
+
+                        {!copy && (
+                            <Stack spacing={1}>
+                                <ToggleButtonGroup
+                                    exclusive
+                                    fullWidth
+                                    size='small'
+                                    value={mode}
+                                    onChange={(_, next: ReadMode | null) => {
+                                        if (next) setMode(next)
+                                        setError(undefined)
+                                    }}
+                                >
+                                    {(Object.keys(readModeLabels) as ReadMode[]).map(way => (
+                                        <ToggleButton key={way} value={way}>{readModeLabels[way]}</ToggleButton>
+                                    ))}
+                                </ToggleButtonGroup>
+                                {mode === 'file' && (
+                                    <FileDrop
+                                        files={files}
+                                        accept='.tif,.tiff,.txt,.bar,.ann,.mid'
+                                        hint='.tif scan · .txt analysis · .bar with .ann · .mid'
+                                        onChange={chosenFiles => {
+                                            setFiles(chosenFiles)
+                                            // Spencer's Welte e-rolls are Licensee rolls
+                                            if (chosenFiles.some(file => file.name.endsWith('.bar'))) setSystem(welteLicensee)
+                                        }}
+                                    />
+                                )}
+                                {mode === 'iiif' && (
+                                    <TextField
+                                        size='small'
+                                        value={scanUrl}
+                                        onChange={e => setScanUrl(e.target.value)}
+                                        placeholder='e. g. https://stacks.stanford.edu/image/iiif/…/info.json'
+                                        label='Image service of the scan'
+                                    />
+                                )}
+                                {mode === 'none' && (
+                                    <Typography variant='caption' color='text.secondary'>
+                                        Known only from a recording: state its source.
+                                    </Typography>
+                                )}
+                                {(scanFile || url) && (
+                                    <Typography variant='caption' color='text.secondary'>
+                                        Analysed in the browser by roll-image-parser (CC BY-NC-SA 4.0), in 1–2 min.
+                                    </Typography>
+                                )}
+                                {erollFile && (
+                                    <>
+                                        <FormControl size='small' fullWidth>
+                                            <InputLabel id='eroll-placement'>The e-roll was written from</InputLabel>
+                                            <Select
+                                                labelId='eroll-placement'
+                                                label='The e-roll was written from'
+                                                value={placement}
+                                                onChange={event => {
+                                                    setPlacement(event.target.value)
+                                                    setPlacementChosen(true)
+                                                }}
+                                            >
+                                                {(Object.keys(placementLabels) as Placement[]).map(way => (
+                                                    <MenuItem key={way} value={way}>{placementLabels[way]}</MenuItem>
+                                                ))}
+                                            </Select>
+                                        </FormControl>
+                                        {placementHint && (
+                                            <Typography variant='caption' color='text.secondary'>{placementHint}</Typography>
+                                        )}
+                                    </>
+                                )}
+                            </Stack>
+                        )}
+
+                        <Stack spacing={1}>
+                            <Section title='Copy' />
+                            <Stack direction='row' spacing={1}>
+                                <TextField
+                                    size='small'
+                                    value={copySiglum}
+                                    onChange={e => setCopySiglum(e.target.value)}
+                                    placeholder='e. g. W1'
+                                    label='Siglum'
+                                    sx={{ width: 120, flexShrink: 0 }}
+                                />
+                                <TextField
+                                    size='small'
+                                    value={keeper}
+                                    onChange={e => setKeeper(e.target.value)}
+                                    placeholder='e. g. Stanford University Libraries'
+                                    label='Holding institution'
+                                    fullWidth
+                                />
+                            </Stack>
+                            <TextField
+                                size='small'
+                                value={keeperAuthority}
+                                onChange={e => setKeeperAuthority(e.target.value)}
+                                placeholder='e. g. https://d-nb.info/gnd/…'
+                                label='Authority record of the institution (GND, Wikidata, ISIL)'
+                            />
+                        </Stack>
+
+                        {!copy && (
+                            <Stack spacing={1}>
+                                <Section title='Production' />
+                                <Stack direction='row' spacing={1}>
+                                    <Box sx={{ flex: 3 }}>
+                                        <SystemSelect value={system} onChange={setSystem} />
+                                    </Box>
+                                    <Box sx={{ flex: 2 }}>
+                                        <PaperSpeedFields
+                                            value={speed}
+                                            onChange={input => {
+                                                setSpeed(input)
+                                                setSpeedTyped(true)
+                                            }}
+                                        />
+                                    </Box>
+                                </Stack>
+                                {speedHint && (
+                                    <Typography variant='caption' color='text.secondary'>{speedHint}</Typography>
+                                )}
+                            </Stack>
+                        )}
+
+                        <Stack spacing={1}>
+                            {copy || mode === 'none'
+                                ? <Section title='Source of the features' />
+                                : (
+                                    <Button
+                                        size='small'
+                                        color='inherit'
+                                        onClick={() => setSourceShown(shown => !shown)}
+                                        endIcon={sourceOpen ? <ExpandLess /> : <ExpandMore />}
+                                        sx={{ alignSelf: 'flex-start', color: 'text.secondary', px: 0 }}
+                                    >
+                                        Source of the features: {shownSource.kind ? sourceLabels[shownSource.kind] : 'not stated'}
+                                    </Button>
+                                )}
+                            {sourceOpen && (
+                                <SourceFields
+                                    value={shownSource}
+                                    onChange={input => {
+                                        setSource(input)
+                                        setSourceTyped(true)
+                                    }}
+                                />
+                            )}
+                            {copy && <ReservationList copy={{ ...copy, readFrom: featureSourceOf(shownSource, copy.readFrom) }} />}
+                        </Stack>
+
+                        {copy && <CarriedVersions copyId={copy.id} />}
+                    </Stack>
                 )}
+            </DialogContent>
+            <DialogActions>
                 <Button onClick={close} disabled={loading && !progress}>Cancel</Button>
                 <Button
                     variant='contained'
@@ -534,9 +620,9 @@ export const RollCopyDialog = ({ open, copy, onClose, onDone }: RollCopyDialogPr
                     onClick={() => void handleUpload()}
                     startIcon={loading ? <CircularProgress size={16} /> : undefined}
                 >
-                    Save
+                    {copy ? 'Save' : 'Add'}
                 </Button>
             </DialogActions>
-        </Dialog >
+        </Dialog>
     );
 };
