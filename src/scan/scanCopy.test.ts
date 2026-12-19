@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { welteT100 } from 'linked-rolls'
-import { isScanFile, progressLabel, readScan } from './scanCopy'
+import { imageServiceOf, isScanFile, progressLabel, readScan } from './scanCopy'
 
 describe('a scan the desk analyses itself', () => {
     it('is a TIFF, by its name', () => {
@@ -8,6 +8,13 @@ describe('a scan the desk analyses itself', () => {
         expect(isScanFile({ name: 'ROLL.TIF' })).toBe(true)
         expect(isScanFile({ name: 'gg384dv5303_analysis.txt' })).toBe(false)
         expect(isScanFile({ name: 'scan.tiff.jpg' })).toBe(false)
+    })
+
+    it('names its image service by the base, with or without info.json', () => {
+        const base = 'https://stacks.stanford.edu/image/iiif/gg384dv5303%2Fgg384dv5303_0001'
+        expect(imageServiceOf(`${base}/info.json`)).toBe(base)
+        expect(imageServiceOf(` ${base}/ `)).toBe(base)
+        expect(imageServiceOf(base)).toBe(base)
     })
 
     it('says how far the reading has got, and which step the analysis is on', () => {

@@ -45,7 +45,8 @@ Stanford's `gg384dv5303` (red Welte, 4096×164,167 px), against the native
 |---|---|---|---|---|---|
 | Native `tiff2holes` | reference | reference | – | 7.5 s | |
 | WASM, TIFF, Node | 11,516 / 11,516, identical | 2,262 / 2,262 | 0 mm | 18 s | 0.8 GB |
-| WASM, TIFF, Add Roll Copy in Chromium | identical | 2,262 / 2,262 | 0 mm | 46 s* | |
+| WASM, TIFF, Add Roll Copy in Chromium | identical | 2,262 / 2,262 | 0 mm | 26 s | |
+| WASM, IIIF PNG tiles, Add Roll Copy in Chromium | | | | 61 s | |
 | WASM, IIIF PNG tiles, Chromium worker | 11,516 / 11,516 | 2,262 / 2,262 | 0.08 mm | 115 s* | |
 | WASM, IIIF JPEG tiles, Chromium worker | 9,601 / 11,516; 1,936 bad holes (12) | 2,260 / 2,262 | 0.25 mm | 54 s* | |
 

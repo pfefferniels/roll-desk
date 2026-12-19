@@ -5,6 +5,13 @@ import { AnalysisProgress, parsesRollsFor } from './rollImageParser'
 /** Whether a file is a scan the desk analyses itself: an uncompressed TIFF, as Stanford's are. */
 export const isScanFile = (file: Pick<File, 'name'>): boolean => /\.tiff?$/i.test(file.name)
 
+/**
+ * The image service a URL names, by its base: the URL as given, or as
+ * copied from the address bar with its `info.json`.
+ */
+export const imageServiceOf = (url: string): string =>
+    url.trim().replace(/\/info\.json$/, '').replace(/\/+$/, '')
+
 /** What the analysis is doing, in a line, with how far it has got where that can be told. */
 export const progressLabel = (progress: AnalysisProgress): string =>
     progress.stage === 'reading'
@@ -25,6 +32,7 @@ export const readScan = async (
     if (!parsesRollsFor(system.id)) {
         throw new Error(`The scan parser reads red and green Welte and Welte Licensee rolls, not rolls for ${system.id}.`)
     }
-    const { analysis } = await analyseScan({ source, system: system.id }, onProgress, signal)
-    return readFromHoleAnalysis(analysis, { system, ...(source.kind === 'iiif' && { scan: source.url }) })
+    const scanned: ScanSource = source.kind === 'iiif' ? { kind: 'iiif', url: imageServiceOf(source.url) } : source
+    const { analysis } = await analyseScan({ source: scanned, system: system.id }, onProgress, signal)
+    return readFromHoleAnalysis(analysis, { system, ...(scanned.kind === 'iiif' && { scan: scanned.url }) })
 }
