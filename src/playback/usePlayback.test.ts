@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AbsoluteEvent, Schedule } from 'react-pianosound'
-import { endOf } from './usePlayback'
+import { endOf, soundingTimeOf } from './usePlayback'
 
 const noteOff = (abs: number): AbsoluteEvent => ({
     type: 'channel', subtype: 'noteOff', channel: 0, noteNumber: 60, velocity: 127, deltaTime: 0, abs
@@ -48,5 +48,15 @@ describe('the moment a schedule has done sounding', () => {
 
     it('is where a schedule holding no note begins', () => {
         expect(endOf(scheduleOf([pedalUp(300000)], 10))).toBe(10)
+    })
+})
+
+describe('how long a schedule sounds for', () => {
+    it('runs to its end, and for the tenth of a second the transport waits before it starts', () => {
+        expect(soundingTimeOf(scheduleOf([noteOff(1000), noteOff(4500)]))).toBe(4600)
+    })
+
+    it('is counted from where the schedule begins on the transport clock', () => {
+        expect(soundingTimeOf(scheduleOf([noteOff(4500)], 10))).toBe(4600)
     })
 })

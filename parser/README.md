@@ -11,6 +11,8 @@ a row at a time. It returns the analysis as JSON, which linked-rolls'
 TIFF (File) ─────────────────────────┐
 MRS, CIS (File) ─► put on 300 dpi ───┼─► worker: green channel, in bands ─► parser (WASM) ─► HoleAnalysis (JSON) ─► readFromHoleAnalysis
 IIIF service ────────────────────────┘
+   ├─ the TIFF the library offers beside it, by HTTP ranges
+   └─ else its tiles at full size
 ```
 
 | File | Content |
@@ -33,7 +35,8 @@ licensed CC BY-NC-SA 4.0, the desk MIT. The deploy workflow builds it
 | Source | Requirement |
 |---|---|
 | TIFF | Uncompressed, 8 bits a sample, RGB or grey, in strips (as Stanford's). Read slice by slice from the file, never held whole |
-| IIIF | Tiles at full size (scale factor 1). PNG where the server renders tiles (level 1/2); a JPEG blurs hole edges across the threshold |
+| IIIF, as a file | Where the manifest of the object offers a TIFF of the scan (`rendering`; Stanford's offer the green channel), that file is read instead of the tiles: the scanner's own pixels, half the bytes, nothing for the server to render or the desk to decode. The server must send byte ranges and allow the desk to ask (CORS). The file is taken only if it has the size of the service's image and shows what two bands of its tiles show, so that a file lying mirrored is not read. Stanford is the one library whose manifest is found from the address of the image service |
+| IIIF, as tiles | Otherwise: tiles at full size (scale factor 1). PNG where the server renders tiles (level 1/2); a JPEG blurs hole edges across the threshold |
 | MRS | The transmitted-light `.mrs` of the Berner Fachhochschule's scanner, with its roll-type trailer. Not the `.mrsc`: in reflected light a hole is the colour of the backing |
 | CIS | The rollscanners group's `.CIS`, header of 2002 or 2003; the holes channel. Leader first and bass on the left, or said otherwise in the dialog |
 | Resolution | 300 dpi along and across, which the parser assumes. An MRS or CIS scan is put on that grid first |
@@ -62,8 +65,8 @@ Checked against the Python tools, pixel for pixel:
 | `WR0225_02` (`.mrs`, red Welte, 2048×44,000 px to 4096×103,937) | identical |
 | Twelve `.CIS` of [PlaySK](https://github.com/nai-kon/PlaySK-Piano-Roll-Reader) (Welte Licensee rolls and its test scans: both headers, bi-colour, twin, turned, mirrored, stretched up to tenfold along) | identical to `cis2roll.py` with two lines beyond a block |
 
-In Chromium, Add Roll Copy reads `WR0225_02.mrs` in 19 s and a Welte
-Licensee `.CIS` (3648×57,228 px) in 12 s.
+In Chromium, Add Roll Copy reads `WR0225_02.mrs` in 15 s and a Welte
+Licensee `.CIS` scanned from the end (3648×153,921 px) in 23 s.
 
 ## Checked on
 
@@ -78,9 +81,15 @@ Stanford's `gg384dv5303` (red Welte, 4096×164,167 px), against the native
 | WASM, IIIF PNG tiles, Add Roll Copy in Chromium | | | | 61 s | |
 | WASM, IIIF PNG tiles, Chromium worker | 11,516 / 11,516 | 2,262 / 2,262 | 0.08 mm | 115 s* | |
 | WASM, IIIF JPEG tiles, Chromium worker | 9,601 / 11,516; 1,936 bad holes (12) | 2,260 / 2,262 | 0.25 mm | 54 s* | |
+| WASM, IIIF PNG tiles, Chromium worker† | | | | ≈ 51 s | |
+| WASM, IIIF as the green TIFF, Chromium worker† | the JSON of WASM on the TIFF as a file | | | 28 s | |
 
 \* before the margins were filled row by row, which took the analysis
 itself from 32 s to 10 s.
+
+† on another machine and line than the rows above, and with the parser
+searching rows a word at a time, which takes the analysis itself to 2 s.
+Of the tiles, 146 of 161 bands were read in 45 s and the rest reckoned.
 
 JSON against the parser's own ATON of the same run: every hole, set-aside
 hole and tear agrees; the copies' chains are identical. The punch diameter

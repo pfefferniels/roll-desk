@@ -203,7 +203,7 @@ export const Desk = ({ show }: DeskProps) => {
     const resizeLane = useCallback((role: TrackRole, lane: Svg) => setLanes(lanes => ({ ...lanes, [role]: lane })), [])
 
     // The desk shows a version or a copy, never both.
-    const { isPlaying, started, stop } = usePlayback(currentVersionId ?? currentCopyId)
+    const { isPlaying, start, stop } = usePlayback(currentVersionId ?? currentCopyId)
 
     const [emulationOptions, setEmulationOptions] = useState<EmulationOptions>()
 
@@ -371,17 +371,18 @@ export const Desk = ({ show }: DeskProps) => {
         const emulation = emulationOf(currentVersion.system, emulationOptions)
         if (!emulation) return
 
-        emulation.emulateVersion(currentVersion, edition, { range: scope, skipToFirstNote: true })
+        start(() => {
+            emulation.emulateVersion(currentVersion, edition, { range: scope, skipToFirstNote: true })
 
-        // The view follows where the roll is being read, not the middle of what sounds.
-        const follow = viewport ? onsetToMiddleOf(viewport) : undefined
-        const schedule = play(emulation.asMIDI(), (e) => {
-            if (e.type !== 'meta' || e.subtype !== 'text') return
+            // The view follows where the roll is being read, not the middle of what sounds.
+            const follow = viewport ? onsetToMiddleOf(viewport) : undefined
+            return play(emulation.asMIDI(), (e) => {
+                if (e.type !== 'meta' || e.subtype !== 'text') return
 
-            announcePlayback(e.text, playbackMark)
-            spotlight(e.text, playbackMark, follow)
+                announcePlayback(e.text, playbackMark)
+                spotlight(e.text, playbackMark, follow)
+            })
         })
-        started(schedule)
     }
 
     const playVersion = () => {
