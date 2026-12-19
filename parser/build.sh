@@ -11,7 +11,7 @@
 set -euo pipefail
 
 REPOSITORY=https://github.com/pfefferniels/roll-image-parser
-COMMIT=8b2fc5a7ab4d73d7a93162e66871b05b86df4830
+COMMIT=156019a9e230f11a450a68a3ab4fc8740d884f03   # master
 
 here="$(cd "$(dirname "$0")" && pwd)"
 source_dir="$here/.source"

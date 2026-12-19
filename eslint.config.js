@@ -7,7 +7,7 @@ import tseslint from 'typescript-eslint';
 export default tseslint.config(
     // `public/js` is build output from @ryohey/wavelet, copied in and not ours to lint.
     // `build` and `video` are gitignored, the latter holding the video pipeline's scripts.
-    { ignores: ['build', 'public/js', 'video'] },
+    { ignores: ['build', 'public/js', 'public/roll-image-parser', 'parser/.source', 'video'] },
     js.configs.recommended,
     ...tseslint.configs.recommendedTypeChecked,
     react.configs.flat.recommended,
