@@ -31,21 +31,37 @@ const FacsimileTile = ({ tile, placement }: { tile: Tile, placement: TilePlaceme
     )
 }
 
-/** What the scan's image service says of itself, fetched once the scan is wanted. */
+/** One request a scan, shared by all that show it; one that failed is made again. */
+const services = new Map<string, Promise<ImageService>>()
+
+const serviceOf = (scan: string): Promise<ImageService> => {
+    const known = services.get(scan)
+    if (known) return known
+    const asked = fetchImageService(scan)
+    asked.catch(() => services.delete(scan))
+    services.set(scan, asked)
+    return asked
+}
+
+/**
+ * What the scan's image service says of itself, fetched once the scan
+ * is wanted. Nothing while it is not known, or where it cannot be had.
+ */
 export const useImageService = (scan: string | undefined, wanted: boolean) => {
-    const [service, setService] = useState<ImageService>()
+    const [loaded, setLoaded] = useState<{ scan: string, service: ImageService }>()
 
     useEffect(() => {
         if (!scan || !wanted) return
 
         let stale = false
-        fetchImageService(scan)
-            .then(found => { if (!stale) setService(found) })
-            .catch(error => console.warn(`no image service behind ${scan}:`, error))
+        serviceOf(scan)
+            .then(service => { if (!stale) setLoaded({ scan, service }) })
+            .catch((error: unknown) => console.warn(`no image service behind ${scan}:`, error))
         return () => { stale = true }
     }, [scan, wanted])
 
-    return service
+    // A service fetched for the scan of another copy is not this one's.
+    return loaded && loaded.scan === scan ? loaded.service : undefined
 }
 
 interface FacsimileProps {

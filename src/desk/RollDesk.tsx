@@ -59,6 +59,7 @@ import { RollLegend } from "../version/RollLegend"
 import { dynamicsRoom } from "../version/Dynamics"
 import { compassOf } from "../version/compass"
 import { CopyFacsimile } from "../facsimile/CopyFacsimile"
+import { useImageService } from "../facsimile/Facsimile"
 import { banded, picked } from "../copy/picking"
 import { ConstraintsPanel, ConstraintSummary } from "../constraints/ConstraintsPanel"
 import { HeldMotivation, isHeldMotivation } from "../edition/motivation"
@@ -251,6 +252,8 @@ export const Desk = ({ show }: DeskProps) => {
 
     const currentVersion = edition?.versions.find(v => v.id === currentVersionId)
     const currentCopy = edition?.copies.find(c => c.id === currentCopyId)
+    // A copy whose scan cannot be had is shown as transcribed, with nothing to blend.
+    const scanShown = useImageService(currentCopy?.scan, true) !== undefined
 
     // The desk draws whatever is open by the bar it was read with.
     const deskBar = (currentVersion
@@ -781,7 +784,7 @@ export const Desk = ({ show }: DeskProps) => {
                             />
                         </Box>
 
-                        {currentCopy?.scan && (
+                        {scanShown && (
                             <Stack direction='row' spacing={2} alignItems='center' sx={{ px: 1 }}>
                                 <Typography variant='caption' color='text.secondary' noWrap sx={{ flexShrink: 0 }}>
                                     Facsimile
@@ -899,7 +902,7 @@ export const Desk = ({ show }: DeskProps) => {
                                         copy={currentCopy}
                                         active={true}
                                         color="#444"
-                                        blend={blendAt(blendPosition)}
+                                        blend={blendAt(scanShown ? blendPosition : 1)}
                                         onPick={(feature, additive) => setSelection(prev => picked(prev, feature, additive))}
                                         onBand={(band, enclosed, additive) => setSelection(prev => banded(prev, band, enclosed, additive))}
                                         onClear={() => setSelection([])}

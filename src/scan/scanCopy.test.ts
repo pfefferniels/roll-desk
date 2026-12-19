@@ -18,7 +18,7 @@ describe('a scan the desk analyses itself', () => {
     })
 
     it('says how far the reading has got, and which step the analysis is on', () => {
-        expect(progressLabel({ stage: 'reading', rows: 512, of: 2048 })).toBe('Reading the scan: 25 %')
+        expect(progressLabel({ stage: 'reading', rows: 512, of: 2048, cols: 4096, holes: [] })).toBe('Reading the scan: 25 %')
         expect(progressLabel({ stage: 'analysing', step: 'analyzeHoles' })).toBe('Finding the holes: analyzeHoles')
     })
 
