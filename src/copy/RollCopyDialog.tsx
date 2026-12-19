@@ -1,6 +1,6 @@
 import { MusicNote } from "@mui/icons-material";
-import { Alert, Button, CircularProgress, DialogTitle, DialogContent, Dialog, DialogActions, FormControl, InputLabel, MenuItem, Select, TextField, Typography, Divider, Stack } from "@mui/material";
-import { useContext, useEffect, useState } from "react";
+import { Alert, Button, CircularProgress, DialogTitle, DialogContent, Dialog, DialogActions, FormControl, InputLabel, LinearProgress, MenuItem, Select, TextField, Typography, Divider, Stack } from "@mui/material";
+import { useContext, useEffect, useRef, useState } from "react";
 import { addCopy, alignCopy, alignmentFor, assignObject, clearSource, createVersion, EditionOp, KeeperAssignment, Millimeters, mm, nameCopy, ObjectAssumption, PaperSpeed, paperSpeedOfSpencerAnn, readFromPhillipsEroll, readFromSpencerBar, readFromStanfordAton, readSpencerAnn, Edition, RollCopy, Seconds, stateSource, systemOf, TrackerBar, welteLicensee, welteT100 } from "linked-rolls";
 import { paperAt, WELTE_SPOOL } from "welte-mignon-emulator";
 import { EditionContext } from "../edition/EditionContext";
@@ -11,6 +11,8 @@ import { noSpeed, PaperSpeedFields, paperSpeedOf, SpeedInput, speedInputOf, Syst
 import { featureSourceOf, noSource, SourceFields, SourceInput, sourceInputOf } from "./SourceFields";
 import { ReservationList } from "../accounts/Reservations";
 import { CarriedVersions } from "./CarriedVersions";
+import { isScanFile, progressLabel, readScan } from "../scan/scanCopy";
+import type { AnalysisProgress } from "../scan/rollImageParser";
 
 interface RollCopyDialogProps {
     open: boolean
@@ -146,6 +148,10 @@ export const RollCopyDialog = ({ open, copy, onClose, onDone }: RollCopyDialogPr
     const [placement, setPlacement] = useState<Placement>('spool')
     const [placementChosen, setPlacementChosen] = useState(false)
     const [tried, setTried] = useState<{ file: File, found: ReturnType<typeof suggestedPlacement> }>()
+    const [scanUrl, setScanUrl] = useState('')
+    const [progress, setProgress] = useState<AnalysisProgress>()
+    // Stops an analysis of a scan still running when the dialog is left.
+    const analysis = useRef<AbortController>(undefined)
     const { setMessage } = useSnackbar()
 
     useEffect(() => {
@@ -173,6 +179,9 @@ export const RollCopyDialog = ({ open, copy, onClose, onDone }: RollCopyDialogPr
             setPlacement('spool')
             setPlacementChosen(false)
             setTried(undefined)
+            setScanUrl('')
+            setProgress(undefined)
+            analysis.current?.abort()
         }
     }, [open, copy, editionBar])
 
@@ -190,6 +199,7 @@ export const RollCopyDialog = ({ open, copy, onClose, onDone }: RollCopyDialogPr
     }, [files, speedTyped])
 
     const rollFile = files.find(isRollFile)
+    const scanFile = files.find(isScanFile)
     const erollFile = rollFile?.name.endsWith('.mid') ? rollFile : undefined
 
     // An e-roll is tried both ways against the reference copy, and the
@@ -263,10 +273,10 @@ export const RollCopyDialog = ({ open, copy, onClose, onDone }: RollCopyDialogPr
 
         // A copy nobody can reach, known only from a recording, has no
         // file to read and no version of its own; what it carries is stated.
-        if (!rollFile) {
+        if (!rollFile && !scanFile && !scanUrl.trim()) {
             const stated = featureSourceOf(source)
             if (!stated) {
-                setError('Please select a roll file, or state the source of a copy known without one.')
+                setError('Please select a roll file or a scan, or state the source of a copy known without one.')
                 return
             }
             const speedOfCopy = speedStated()
@@ -294,7 +304,17 @@ export const RollCopyDialog = ({ open, copy, onClose, onDone }: RollCopyDialogPr
         try {
             let rollCopy: RollCopy
 
-            if (rollFile.name.endsWith('.bar')) {
+            if (!rollFile) {
+                // A scan, whose holes the desk finds itself.
+                analysis.current = new AbortController()
+                rollCopy = await readScan(
+                    scanFile ? { kind: 'tiff', file: scanFile } : { kind: 'iiif', url: scanUrl.trim() },
+                    system,
+                    setProgress,
+                    analysis.current.signal
+                )
+            }
+            else if (rollFile.name.endsWith('.bar')) {
                 rollCopy = readFromSpencerBar(await rollFile.arrayBuffer(), { system });
             }
             else if (rollFile.name.endsWith('.txt')) {
@@ -333,9 +353,11 @@ export const RollCopyDialog = ({ open, copy, onClose, onDone }: RollCopyDialogPr
             onDone?.(rollCopy.id)
             onClose()
         } catch (e) {
+            if (e instanceof DOMException && e.name === 'AbortError') return
             setError(e instanceof Error ? e.message : 'Failed to parse the uploaded file.')
         } finally {
             setLoading(false)
+            setProgress(undefined)
         }
     };
 
@@ -347,8 +369,13 @@ export const RollCopyDialog = ({ open, copy, onClose, onDone }: RollCopyDialogPr
                 ? 'A copy cut for another system carries a tempo of its own; state it if the label or the file gives one.'
                 : undefined
 
+    const close = () => {
+        analysis.current?.abort()
+        onClose()
+    }
+
     return (
-        <Dialog open={open} onClose={onClose}>
+        <Dialog open={open} onClose={close}>
             <DialogTitle>{copy ? 'Edit Roll Copy' : 'Add Roll Copy'}</DialogTitle>
             <DialogContent>
                 <Stack spacing={1.5} sx={{ pt: 1 }}>
@@ -417,18 +444,18 @@ export const RollCopyDialog = ({ open, copy, onClose, onDone }: RollCopyDialogPr
                             <Button variant="outlined" component="label" startIcon={<MusicNote />}>
                                 {files.length > 0
                                     ? files.map(file => file.name).join(', ')
-                                    : 'Upload Roll Analysis (.txt), Spencer E-Roll (.bar with its .ann) or E-Roll MIDI (.mid)'}
+                                    : 'Upload a Scan (.tif), Roll Analysis (.txt), Spencer E-Roll (.bar with its .ann) or E-Roll MIDI (.mid)'}
                                 <input
                                     type="file"
                                     hidden
                                     multiple
-                                    accept=".txt,.bar,.ann,.mid"
+                                    accept=".tif,.tiff,.txt,.bar,.ann,.mid"
                                     onChange={(e) => {
                                         const chosen = Array.from(e.target.files ?? [])
                                         setFiles(chosen)
                                         // Spencer's Welte e-rolls are Licensee rolls
                                         if (chosen.some(file => file.name.endsWith('.bar'))) setSystem(welteLicensee)
-                                        const roll = chosen.find(isRollFile)
+                                        const roll = chosen.find(isRollFile) ?? chosen.find(isScanFile)
                                         // A hole list somebody measured on a scan. An
                                         // e-roll from a roll reader says for itself
                                         // that it was played on Phillips's, and says
@@ -440,6 +467,25 @@ export const RollCopyDialog = ({ open, copy, onClose, onDone }: RollCopyDialogPr
                                     }}
                                 />
                             </Button>
+                            <TextField
+                                size='small'
+                                value={scanUrl}
+                                onChange={e => {
+                                    setScanUrl(e.target.value)
+                                    if (e.target.value.trim() && !sourceTyped) {
+                                        setSource(current => ({ ...current, kind: 'analysis' }))
+                                    }
+                                }}
+                                disabled={files.some(file => isRollFile(file) || isScanFile(file))}
+                                placeholder='e. g. https://stacks.stanford.edu/image/iiif/…/info.json'
+                                label='Or analyse a scan from its IIIF image service'
+                            />
+                            {(scanFile || (!rollFile && scanUrl.trim())) && (
+                                <Typography variant='caption' color='text.secondary'>
+                                    The holes are found here, in the browser, by roll-image-parser (CC BY-NC-SA 4.0).
+                                    A long roll takes a minute or two and most of a gigabyte of memory.
+                                </Typography>
+                            )}
                             {erollFile && (
                                 <>
                                     <FormControl size='small' fullWidth>
@@ -472,7 +518,16 @@ export const RollCopyDialog = ({ open, copy, onClose, onDone }: RollCopyDialogPr
                 </Stack>
             </DialogContent>
             <DialogActions>
-                <Button onClick={onClose} disabled={loading}>Cancel</Button>
+                {progress && (
+                    <Stack spacing={0.5} sx={{ flex: 1, mx: 2 }}>
+                        <LinearProgress
+                            variant={progress.stage === 'reading' ? 'determinate' : 'indeterminate'}
+                            value={progress.stage === 'reading' ? 100 * progress.rows / Math.max(progress.of, 1) : undefined}
+                        />
+                        <Typography variant='caption' color='text.secondary'>{progressLabel(progress)}</Typography>
+                    </Stack>
+                )}
+                <Button onClick={close} disabled={loading && !progress}>Cancel</Button>
                 <Button
                     variant='contained'
                     disabled={loading}

@@ -41,6 +41,19 @@ jobs:
       - name: Test
         run: npm run test:run
 
+      # The scan parser (parser/README.md): compiled here rather than
+      # committed, as it is licensed apart from the desk.
+      - name: Emscripten
+        run: |
+          git clone --depth 1 https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
+          "$RUNNER_TEMP/emsdk/emsdk" install 7.0.5
+          "$RUNNER_TEMP/emsdk/emsdk" activate 7.0.5
+
+      - name: Scan parser
+        run: |
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          parser/build.sh
+
       - name: Build
         run: npm run build
 

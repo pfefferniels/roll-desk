@@ -6,3 +6,7 @@ Arbeitsverlauf.docx
 roll-desk-viewing-guide.mp4
 stemma_2840_2900mm.png
 video/
+
+# roll-image-parser, fetched and compiled by parser/build.sh
+parser/.source
+public/roll-image-parser
