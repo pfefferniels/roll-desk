@@ -1,8 +1,7 @@
 import {
-    Agent, Certainty, Edition, FeatureAct, FeatureOrPatch, FeatureType, Modification, ModificationPurpose, ObjectAssumption,
-    RollCopy, certaintyOf, featuresMadeBy, isAuthorised, withBorneFeatures
+    Agent, Edition, FeatureAct, FeatureOrPatch, FeatureType, Modification, ModificationPurpose, ObjectAssumption,
+    RollCopy, certaintyOf, featuresMadeBy, isAsserted, isAuthorised, withBorneFeatures
 } from "linked-rolls"
-import { v4 } from "uuid"
 import { contentsOf, purposeOf } from "../facsimile/modificationLayout"
 
 /**
@@ -62,29 +61,18 @@ export const featureActFor = (copy: Pick<RollCopy, 'modifications'>, choice: Lay
     return held ? { beside: held.id } : {}
 }
 
-/** How sure the edition is that an act was authorised, or that nothing is stated of it. */
-export type AuthorisationChoice = 'unstated' | Certainty
-
-export const authorisationChoices: readonly { value: AuthorisationChoice, label: string }[] = [
-    { value: 'unstated', label: 'Not stated' },
-    { value: 'true', label: 'Authorised' },
-    { value: 'likely', label: 'Likely authorised' },
-    { value: 'possible', label: 'Possibly authorised' },
-    { value: 'unlikely', label: 'Unlikely authorised' },
-    { value: 'false', label: 'Not authorised' }
-]
-
-/** What the act states of its authorisation. */
-export const authorisationOf = (act: Pick<Modification, 'authorisedBy'>): AuthorisationChoice =>
-    act.authorisedBy ? certaintyOf(act.authorisedBy) : 'unstated'
-
-/** The authorisation in words, and whether the copy's text follows the act. */
+/**
+ * The authorisation in words: by whom, the certainty a belief holds it
+ * with, and where it is not held at least likely, that the copy's text
+ * does not follow the act.
+ */
 export const authorisationWords = (act: Pick<Modification, 'authorisedBy'>): string => {
-    const choice = authorisationOf(act)
-    if (choice === 'unstated') return 'authorisation not stated, so not in the text'
-    const by = act.authorisedBy?.name ? ` by ${act.authorisedBy.name}` : ''
-    const label = authorisationChoices.find(option => option.value === choice)?.label.toLowerCase() ?? choice
-    return isAuthorised(act as Modification) ? `${label}${by}, so in the text` : `${label}${by}, so not in the text`
+    const { authorisedBy } = act
+    if (!authorisedBy) return 'authorisation not stated: not in the text'
+    const belief = authorisedBy['@annotation']?.belief
+    const held = belief ? `, held ${belief.certainty}` : ''
+    const read = isAsserted(certaintyOf(authorisedBy)) ? '' : ': not in the text'
+    return `authorised by ${authorisedBy.name}${held}${read}`
 }
 
 /** The agent without the belief it was stated under. */
@@ -112,30 +100,4 @@ export const authorisingAgentOf = (edition: Pick<Edition, 'copies'>, copy: Pick<
     })
     const [most] = [...counts.values()].sort((a, b) => b.count - a.count)
     return most?.agent ?? { name: 'Manufacturer', sameAs: [] }
-}
-
-/**
- * The statement of an authorisation the choice makes, nothing for one not
- * stated. A statement held true needs no belief, unless reasons were given
- * for it, which are kept whatever the certainty becomes.
- */
-export const authorisedAs = (
-    choice: AuthorisationChoice,
-    agent: Agent,
-    earlier?: ObjectAssumption<Agent>
-): ObjectAssumption<Agent> | undefined => {
-    if (choice === 'unstated') return undefined
-
-    const who = earlier ? plain(earlier) : agent
-    const annotation = earlier?.['@annotation']
-    const reasons = annotation?.belief.reasons ?? []
-    if (choice === 'true' && reasons.length === 0) return who
-
-    return {
-        ...who,
-        '@annotation': {
-            id: annotation?.id ?? v4(),
-            belief: { type: 'belief', id: annotation?.belief.id ?? v4(), certainty: choice, reasons }
-        }
-    }
 }
