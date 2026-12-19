@@ -16,6 +16,7 @@ import type { CisOrientation } from "../scan/cis";
 import type { AnalysisProgress } from "../scan/rollImageParser";
 import { HoleStream } from "../scan/HoleStream";
 import { FileDrop } from "./FileDrop";
+import { withoutMidiFiles } from "./stanfordAnalysis";
 
 interface RollCopyDialogProps {
     open: boolean
@@ -384,7 +385,7 @@ export const RollCopyDialog = ({ open, copy, onClose, onDone }: RollCopyDialogPr
                 rollCopy = readFromSpencerBar(await rollFile.arrayBuffer(), { system });
             }
             else if (rollFile.name.endsWith('.txt')) {
-                rollCopy = readFromStanfordAton(await rollFile.text(), { system });
+                rollCopy = readFromStanfordAton(withoutMidiFiles(await rollFile.text()), { system });
             }
             else if (rollFile.name.endsWith('.mid')) {
                 rollCopy = readEroll(await rollFile.arrayBuffer(), system, placement);
