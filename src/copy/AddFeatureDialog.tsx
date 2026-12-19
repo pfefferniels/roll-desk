@@ -8,11 +8,12 @@ import { useContext, useState } from "react"
 import type { EventDimension } from "../desk/RollDesk"
 import { EditionContext } from "../edition/EditionContext"
 import { useSelection } from "../desk/SelectionContext"
-import { selectionAsIIIFLink } from "../facsimile/RollGrid"
+import { scanRegionOf, selectionAsIIIFLink } from "../facsimile/RollGrid"
 import { meaningWords, spanWords, trackWords } from "./describe"
 import { LayerChoice } from "./layers"
 import { LayerPicker, NewLayer, firstChoiceFor, purposeFor } from "./LayerPicker"
 import { FeatureFields, addingTo, featureFrom } from "./newFeature"
+import { ScanPreview } from "./ScanPreview"
 
 /** The kinds in the order they are offered, what an editor adds most often first. */
 const kinds: readonly FeatureType[] = ['Patch', 'Writing', 'Mark', 'HoleChain']
@@ -61,6 +62,7 @@ export const AddFeatureDialog = ({ copy, band, open, onClose }: AddFeatureDialog
     const { setSelection } = useSelection()
 
     const depiction = selectionAsIIIFLink(band, copy)
+    const region = scanRegionOf(band, copy)
     const [fields, setFields] = useState<FeatureFields>({
         type: 'Patch',
         technique: techniqueFor('Patch'),
@@ -94,14 +96,15 @@ export const AddFeatureDialog = ({ copy, band, open, onClose }: AddFeatureDialog
     }
 
     return (
-        <Dialog open={open} onClose={onClose} maxWidth='sm' fullWidth>
+        <Dialog open={open} onClose={onClose} maxWidth='md' fullWidth>
             <DialogTitle>Add to {copy.siglum ?? 'the copy'}</DialogTitle>
             <DialogContent>
                 <Stack spacing={2} sx={{ pt: 1 }}>
-                    <Stack direction='row' spacing={2} alignItems='flex-start'>
-                        {depiction && <img src={depiction} alt='The area on the scan' style={{ maxWidth: 160, maxHeight: 160 }} />}
-                        <Stack spacing={0.5}>
-                            <Typography variant='overline' color='text.secondary' sx={{ lineHeight: 1.5 }}>Area</Typography>
+                    <Stack spacing={1}>
+                        {copy.scan && region && region.width > 0 && region.height > 0 && (
+                            <ScanPreview scan={copy.scan} region={region} />
+                        )}
+                        <Stack direction='row' spacing={2} alignItems='baseline' flexWrap='wrap'>
                             <Typography variant='body2'>{trackWords(band.vertical)}</Typography>
                             <Typography variant='body2'>{spanWords(band.horizontal)}</Typography>
                             {read.length > 0 && (

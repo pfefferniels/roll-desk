@@ -122,3 +122,12 @@ export const tilesOf = (
         }
     }))
 }
+
+/** The tiles at one scale factor that cover a rectangle of the scan. */
+export const tilesWithin = (
+    service: ImageService,
+    scaleFactor: number,
+    region: { x: number, y: number, width: number, height: number }
+): Tile[] =>
+    tilesOf(service, scaleFactor, { from: px(region.x), to: px(region.x + region.width) })
+        .filter(tile => tile.y < region.y + region.height && region.y < tile.y + tile.height)
