@@ -9,12 +9,13 @@ import { deskPath, entityOfPath, idNamed, idOfMark, linkTarget, LinkTarget, titl
 import { OpenContext } from "./OpenContext"
 import { useSnackbar } from "./SnackbarContext"
 import { Cite } from "./Cite"
+import { SelectionPanel } from "./SelectionPanel"
 import { About } from "./About"
 import { Svg, svg, svgPerMm } from "../canvas/units"
 import { LaneHeights, lanesOf } from "../canvas/rollGeometry"
 import { announcePlayback } from "../playback/usePlaybackMark"
 import { emulationOf, EmulationOptions } from '../playback/reproducingSystems'
-import { AccountTree, Add, ChevronLeft, ChevronRight, Clear, Download, Home, PlayArrow, Redo, Save, Settings, Stop, Undo } from "@mui/icons-material"
+import { AccountTree, Add, ChevronLeft, ChevronRight, Download, Home, PlayArrow, Redo, Save, Settings, Stop, Undo } from "@mui/icons-material"
 import { Ribbon } from "./Ribbon"
 import { RibbonGroup } from "./RibbonGroup"
 import { RibbonStrip } from "./RibbonStrip"
@@ -58,6 +59,7 @@ import { RollLegend } from "../version/RollLegend"
 import { dynamicsRoom } from "../version/Dynamics"
 import { compassOf } from "../version/compass"
 import { CopyFacsimile } from "../facsimile/CopyFacsimile"
+import { banded, picked } from "../copy/picking"
 import { ConstraintsPanel, ConstraintSummary } from "../constraints/ConstraintsPanel"
 import { HeldMotivation, isHeldMotivation } from "../edition/motivation"
 import { MotivationAccount } from "../accounts/MotivationAccount"
@@ -419,6 +421,9 @@ export const Desk = ({ show }: DeskProps) => {
     // Dialogs, menus and popovers swallow Escape themselves, so this only
     // reaches the desk when nothing is open over it.
     useHotkeys('escape', () => setSelection([]))
+    // The usual keys to take a step back or forward, as the History buttons do.
+    useHotkeys('mod+z', event => { event.preventDefault(); undo() }, { enabled: !viewOnly && canUndo }, [undo, canUndo, viewOnly])
+    useHotkeys(['mod+shift+z', 'mod+y'], event => { event.preventDefault(); redo() }, { enabled: !viewOnly && canRedo }, [redo, canRedo, viewOnly])
 
     /** Stretches or shrinks the roll by + and -, which the gestures do without a keyboard. */
     const zoomByKey = (event: React.KeyboardEvent) => {
@@ -572,6 +577,8 @@ export const Desk = ({ show }: DeskProps) => {
                             <Ribbon title='History' visible={!viewOnly}>
                                 <ToolButton
                                     label='Undo'
+                                    hint='Undo (Ctrl+Z)'
+                                    aria-keyshortcuts='Control+Z Meta+Z'
                                     onClick={() => undo()}
                                     disabled={!canUndo}
                                 >
@@ -579,6 +586,8 @@ export const Desk = ({ show }: DeskProps) => {
                                 </ToolButton>
                                 <ToolButton
                                     label='Redo'
+                                    hint='Redo (Ctrl+Shift+Z)'
+                                    aria-keyshortcuts='Control+Shift+Z Meta+Shift+Z Control+Y'
                                     onClick={() => redo()}
                                     disabled={!canRedo}
                                 >
@@ -817,65 +826,19 @@ export const Desk = ({ show }: DeskProps) => {
                 </Paper>
             )}
 
-            {!viewOnly && (
-                <Paper
-                    component='aside'
-                    aria-label='Selection'
-                    sx={{
-                        position: 'absolute',
-                        margin: 1,
-                        backdropFilter: 'blur(17px)',
-                        background: 'rgba(255, 255, 255, 0.8)',
-                        padding: 2,
-                        bottom: 1,
-                        maxWidth: '10rem'
-                    }}
-                >
-                    {selection.length > 0 && (
-                        <Box>
-                            <div style={{ float: 'left', padding: 8 }}>
-                                <b>{selection.length}</b> item(s) selected
-                                {selection.length < 10 && (
-                                    <>
-                                        <br />
-                                        <span style={{ color: 'gray', fontSize: '8pt' }}>
-                                            {selection.map(e => {
-                                                if (isHeldMotivation(e)) {
-                                                    return e.motivation.id.slice(0, 15)
-                                                }
-                                                else if ('id' in e) {
-                                                    return e.id.slice(0, 15)
-                                                }
-                                                else {
-                                                    return '[unnamed]'
-                                                }
-                                            }).join(', ')}
-                                        </span>
-
-                                    </>
-                                )}
-                                {isCommand(selectedCommand) && currentVersionId && (
-                                    <ConstraintSummary
-                                        symbol={selectedCommand}
-                                        versionId={currentVersionId}
-                                    />
-                                )}
-                            </div>
-                            <div style={{ float: 'right' }}>
-                                <Cite entity={shownEntity} />
-                                <ToolButton
-                                    label='Clear the selection'
-                                    hint='Clear the selection (Escape)'
-                                    aria-keyshortcuts='Escape'
-                                    onClick={() => setSelection([])}
-                                >
-                                    <Clear />
-                                </ToolButton>
-                            </div>
-                        </Box>
-                    )}
-                </Paper>
-            )}
+            <SelectionPanel
+                selection={selection}
+                onClear={() => setSelection([])}
+                copy={currentVersion ? undefined : currentCopy}
+                cite={<Cite entity={shownEntity} />}
+            >
+                {isCommand(selectedCommand) && currentVersionId && (
+                    <ConstraintSummary
+                        symbol={selectedCommand}
+                        versionId={currentVersionId}
+                    />
+                )}
+            </SelectionPanel>
 
             {/* Says what has been laid on the desk, as the eye sees it on the roll. */}
             <Box role='status' sx={unseen}>{heading}</Box>
@@ -937,8 +900,9 @@ export const Desk = ({ show }: DeskProps) => {
                                         active={true}
                                         color="#444"
                                         blend={blendAt(blendPosition)}
-                                        onClick={e => setSelection(prev => [...prev, e])}
-                                        onSelectionDone={dimension => setSelection(dimension ? [dimension] : [])}
+                                        onPick={(feature, additive) => setSelection(prev => picked(prev, feature, additive))}
+                                        onBand={(band, enclosed, additive) => setSelection(prev => banded(prev, band, enclosed, additive))}
+                                        onClear={() => setSelection([])}
                                     />
                                 )
                             }

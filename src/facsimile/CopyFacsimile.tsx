@@ -1,5 +1,5 @@
 import {
-    featuresMadeBy, featuresOf, FeatureOrPatch, Patch, Path, RollCopy, Writing, pathIn
+    featuresMadeBy, featuresOf, FeatureOrPatch, mm, Patch, Path, RollCopy, WithId, Writing, pathIn
 } from "linked-rolls";
 import { usePinchZoom } from "../canvas/usePinchZoom.tsx";
 import { boxOf } from "../canvas/rollGeometry.ts";
@@ -16,27 +16,42 @@ import { handOn, showingThrough, white } from "./laterHand.ts";
 import { usePaperColour } from "./usePaperColour.ts";
 import { FacsimileBlend, transcriptionTakesPointer } from "./facsimileBlend.ts";
 import { WrittenText } from "./WrittenText.tsx";
+import { enclosedBy, featureAt } from "../copy/picking.ts";
 
 interface CopyFacsimileProps {
     copy: RollCopy;
     active: boolean;
-    onClick: (e: FeatureOrPatch) => void;
+    /** A feature was clicked, adding to the selection where Shift, Ctrl or ⌘ was held. */
+    onPick: (feature: FeatureOrPatch, additive: boolean) => void;
+    /** A band was drawn, with the features it takes in. */
+    onBand: (band: EventDimension & WithId, enclosed: FeatureOrPatch[], additive: boolean) => void;
+    /** The paper was clicked where no feature lies. */
+    onClear: () => void;
     color: string;
-    onSelectionDone: (dimension?: EventDimension) => void;
     blend: FacsimileBlend;
 }
+
+/**
+ * The order features are drawn in: patches at the bottom, then what is
+ * written or drawn, then the chains of holes on top, so that a hole under
+ * a label patch stays to be clicked.
+ */
+const layerOrder: Record<FeatureOrPatch['type'], number> = { Patch: 0, Writing: 1, Mark: 2, HoleChain: 3 }
 
 export const CopyFacsimile = ({
     copy,
     active,
     color,
-    onClick,
-    onSelectionDone,
+    onPick,
+    onBand,
+    onClear,
     blend,
 }: CopyFacsimileProps) => {
     const { edition } = useContext(EditionContext);
     const geometry = usePinchZoom();
+    const pixelsPerMillimetre = geometry.translateX(mm(1)) - geometry.translateX(mm(0));
     const svgRef = useRef<SVGGElement>(null);
+    const surface = useRef<SVGGElement>(null);
     const drag = useRollDrag(svgRef);
 
     const madeLater = useMemo(
@@ -51,6 +66,11 @@ export const CopyFacsimile = ({
     const hand = useMemo(
         () => handOn(paper ? showingThrough(paper, blend.facsimile) : white),
         [paper, blend.facsimile]
+    )
+
+    const features = useMemo(
+        () => featuresOf(copy).toSorted((a, b) => layerOrder[a.type] - layerOrder[b.type]),
+        [copy]
     )
 
     if (!edition) return null
@@ -87,18 +107,28 @@ export const CopyFacsimile = ({
 
             <g
                 className="transcription"
+                ref={surface}
                 opacity={blend.transcription}
                 pointerEvents={transcriptionTakesPointer(blend) ? 'auto' : 'none'}
             >
                 {active && (
                     <RollGrid
                         selectionMode={active}
-                        onSelectionDone={onSelectionDone}
+                        surface={surface}
+                        onBand={(band, additive) => onBand(band, enclosedBy(band, features), additive)}
+                        onPoint={(place, additive) => {
+                            // A press anywhere on the copy may become a band, so
+                            // what a click lands on is found here, a short hole
+                            // within a few pixels.
+                            const hit = featureAt(place, features, mm(hitHeight / pixelsPerMillimetre))
+                            if (hit) onPick(hit, additive)
+                            else if (!additive) onClear()
+                        }}
                         width={geometry.translateX(geometry.rollLength)}
                     />
                 )}
 
-                {featuresOf(copy).map(feature => {
+                {features.map(feature => {
                     const path = edition && pathIn(edition, feature.id)
                     const later = madeLater.has(feature.id)
                     return (
@@ -106,7 +136,6 @@ export const CopyFacsimile = ({
                             key={feature.id}
                             feature={feature}
                             conditionPath={path && [...path, 'condition']}
-                            onClick={() => onClick(feature)}
                             color={later ? hand.colour : color}
                             halo={later ? hand.halo : undefined}
                         />
@@ -152,7 +181,8 @@ const KeyboardDivision = () => {
 interface FeatureProps<FeatureType extends FeatureOrPatch = FeatureOrPatch> {
     feature: FeatureType;
     conditionPath?: Path
-    onClick: React.MouseEventHandler;
+    /** Clicks on the copy are found by where they land, see `featureAt`; a feature takes none itself. */
+    onClick?: React.MouseEventHandler;
     color: string;
     /** The edge set round what is written, where it must read on any ground. */
     halo?: string;
@@ -204,6 +234,7 @@ const PatchFeature = ({ feature, color, halo }: FeatureProps<Patch>) => {
                 data-id={feature.id}
                 id={feature.id}
                 filter="url(#spray)"
+                pointerEvents="none"
             />
 
             {feature.features?.map((borne, index) => borne.type === 'Writing' && (
@@ -241,6 +272,9 @@ const WritingFeature = ({ feature, color, halo }: FeatureProps<Writing>) => (
     />
 );
 
+/** How high the area that answers a click on a chain of holes is at least, in screen pixels. */
+const hitHeight = 8
+
 const HoleChainFeature = ({ feature, onClick, color }: FeatureProps) => {
     const geometry = usePinchZoom();
 
@@ -248,24 +282,57 @@ const HoleChainFeature = ({ feature, onClick, color }: FeatureProps) => {
     const { x, y, width, height } = boxOf(feature, geometry);
 
     if (isExpression) {
+        // A short hole is a few pixels wide; a clear box round it answers a click as well.
+        const wide = Math.max(width, hitHeight)
         return (
-            <rect className='selectable' x={x} y={y} width={width} height={height} fill={color} id={feature.id} onClick={onClick} />
+            <g>
+                <rect className='selectable' x={x} y={y} width={width} height={height} fill={color} id={feature.id} onClick={onClick} />
+                <rect
+                    className='hitArea'
+                    x={x + width / 2 - wide / 2}
+                    y={y}
+                    width={wide}
+                    height={height}
+                    fill='transparent'
+                    pointerEvents='all'
+                    style={{ cursor: 'pointer' }}
+                    data-hit={feature.id}
+                    onClick={onClick}
+                />
+            </g>
         )
     }
+    // The dashes are thin and the gaps between them let a click through,
+    // so a clear box round the chain, a track or more high, answers it.
+    const reach = Math.max(height, hitHeight)
     return (
-        <line
-            className='selectable'
-            x1={x + height / 2}
-            y1={y + height / 2}
-            x2={x + width - height / 2}
-            y2={y + height / 2}
-            stroke={color}
-            strokeWidth={height}
-            strokeLinecap="round"
-            strokeDasharray={`2 4`}
-            id={feature.id}
-            onClick={onClick}
-        />
+        <g>
+            <line
+                className='selectable'
+                x1={x + height / 2}
+                y1={y + height / 2}
+                x2={x + width - height / 2}
+                y2={y + height / 2}
+                stroke={color}
+                strokeWidth={height}
+                strokeLinecap="round"
+                strokeDasharray={`2 4`}
+                id={feature.id}
+                onClick={onClick}
+            />
+            <rect
+                className='hitArea'
+                x={x}
+                y={y + height / 2 - reach / 2}
+                width={Math.max(width, hitHeight)}
+                height={reach}
+                fill='transparent'
+                pointerEvents='all'
+                style={{ cursor: 'pointer' }}
+                data-hit={feature.id}
+                onClick={onClick}
+            />
+        </g>
     );
 }
 

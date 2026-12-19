@@ -1,4 +1,4 @@
-import { add, Expression, Millimeters, mm, Note, scale, subtract, placedCarriersOf, placeOf, Track } from "linked-rolls";
+import { add, Expression, Millimeters, mm, Note, scale, subtract, placedCarriersOf, placeOf, spanAsRead, Track } from "linked-rolls";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { usePinchZoom } from "../canvas/usePinchZoom";
 import { usePlaybackMark } from "../playback/usePlaybackMark";
@@ -70,10 +70,16 @@ export const Command = ({ symbol, age, highlight, shift = mm(0), division, dynam
 
     const features = useMemo(() => edition ? placedCarriersOf(edition, symbol) : [], [edition, symbol]);
 
-    const { onsets, offsets } = useMemo(() => ({
-        onsets: features.map(e => e.horizontal.from).sort((a, b) => a - b),
-        offsets: features.map(e => e.horizontal.to).sort((a, b) => a - b)
-    }), [features]);
+    // The carriers as the copies are read: an authorised patch shortens or closes them.
+    const { onsets, offsets } = useMemo(() => {
+        const spans = edition
+            ? features.flatMap(feature => spanAsRead(edition, feature) ?? [])
+            : []
+        return {
+            onsets: spans.map(span => span.from).sort((a, b) => a - b),
+            offsets: spans.map(span => span.to).sort((a, b) => a - b)
+        }
+    }, [edition, features]);
 
     const place = edition && placeOf(edition, symbol)
     const position = bar.positionOf(symbol)

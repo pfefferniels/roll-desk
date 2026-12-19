@@ -1,5 +1,5 @@
 import { Add, Delete } from "@mui/icons-material"
-import { Button, FormControl, InputLabel, MenuItem, Select, Stack, TextField, Typography } from "@mui/material"
+import { Button, FormControl, InputLabel, MenuItem, Select, Stack, TextField } from "@mui/material"
 import { ToolButton } from "../desk/ToolButton"
 import { DateAssignment, FeatureSource, SourceKind, sourceKinds, sourceLabels } from "linked-rolls"
 import { DateStatementField } from "../fields/DateStatementField"
@@ -190,11 +190,6 @@ export const SourceFields = ({ value, onChange }: SourceFieldsProps) => (
                     multiline
                     fullWidth
                 />
-                <Typography variant='caption' color='text.secondary'>
-                    Leave a field empty where nothing is known. This states where the
-                    numbers come from and says nothing about the state of the paper,
-                    which is a condition of the copy.
-                </Typography>
             </>
         )}
     </Stack>

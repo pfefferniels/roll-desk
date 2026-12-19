@@ -69,10 +69,9 @@ export const ProductionEventDialog = ({ open, event, onClose, onDone }: Producti
 
     return (
         <Dialog open={open} onClose={onClose} fullWidth>
-            <DialogTitle>Edit Production Event</DialogTitle>
+            <DialogTitle>Production</DialogTitle>
             <DialogContent>
-                <Typography>Roll Production</Typography>
-                <Stack direction="column" spacing={2}>
+                <Stack direction="column" spacing={2} sx={{ pt: 1 }}>
                     <TextField
                         size='small'
                         label='Manufacturer'

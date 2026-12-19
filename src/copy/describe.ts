@@ -1,0 +1,85 @@
+import { Edition, FeatureOrPatch, RollCopy, TrackMeaning, barOf, spanAsRead } from "linked-rolls"
+import { noteNameOf, wordsOf } from "../version/laneMeaning"
+import { shortened, textsOf } from "../facsimile/modificationLayout"
+import { tracksOf } from "./picking"
+import type { EventDimension } from "../desk/RollDesk"
+
+/** What a selected item is, in a heading and a few lines beneath it. */
+export interface ItemAccount {
+    title: string
+    lines: string[]
+    /** Where the text read from the copy differs from what was punched, as an authorised patch makes it. */
+    notice?: string
+}
+
+const millimetres = (value: number) => value.toFixed(1)
+
+/** A stretch along the roll: "100.0–140.0 mm (40.0)". */
+export const spanWords = ({ from, to }: { from: number, to: number }): string =>
+    `${millimetres(from)}–${millimetres(to)} mm (${millimetres(to - from)})`
+
+/** The tracks a span lies across: "track 47", "tracks 39–57". */
+export const trackWords = (vertical: EventDimension['vertical']): string => {
+    const [lowest, highest] = tracksOf(vertical)
+    return lowest === highest ? `track ${lowest}` : `tracks ${lowest}–${highest}`
+}
+
+/** What the bar reads on a track, as a command: "Note C4", "Crescendo on (bass)". */
+export const meaningWords = (meaning: TrackMeaning): string =>
+    meaning.type === 'note'
+        ? `Note ${noteNameOf(meaning.pitch)}`
+        : `${wordsOf(meaning.expressionType)}${meaning.scope ? ` (${meaning.scope})` : ''}`
+
+const kindWords: Record<FeatureOrPatch['type'], string> = {
+    HoleChain: 'Hole chain',
+    Writing: 'Writing',
+    Mark: 'Mark',
+    Patch: 'Patch'
+}
+
+/** How a trace was made, as far as it says: "handwriting, pencil, verso". */
+const madeWith = (feature: FeatureOrPatch): string => {
+    const parts = [
+        'technique' in feature ? feature.technique : undefined,
+        'medium' in feature ? feature.medium : undefined,
+        'material' in feature ? feature.material : undefined,
+        'side' in feature ? feature.side : undefined
+    ].filter(Boolean)
+    return parts.join(', ')
+}
+
+/**
+ * What a feature of the copy is, said so that it can be told from its
+ * neighbours: what the bar reads of a chain, where it lies, how a trace was
+ * made and what a writing says, its condition, and where the authorised
+ * acts leave a chain other than it was punched.
+ */
+export const describeFeature = (edition: Edition, copy: RollCopy, feature: FeatureOrPatch): ItemAccount => {
+    const place = `${trackWords(feature.vertical)} · ${spanWords(feature.horizontal)}`
+    const condition = feature.condition ? [`condition: ${feature.condition.conditionType.replaceAll('-', ' ')}`] : []
+
+    if (feature.type === 'HoleChain') {
+        const meanings = barOf(copy).meaningsOf(feature.vertical)
+        const title = meanings.length > 0 ? meanings.map(meaningWords).join(' + ') : 'Hole chain off the bar'
+        const read = spanAsRead(edition, feature)
+        const notice = read === feature.horizontal
+            ? undefined
+            : read
+                ? `read as ${spanWords(read)}: shortened by an authorised patch`
+                : 'closed by an authorised patch: not read'
+        return { title, lines: [place, ...condition], ...(notice && { notice }) }
+    }
+
+    const how = madeWith(feature)
+    const texts = textsOf([feature]).map(text => `“${shortened(text, 48)}”`)
+    return {
+        title: `${kindWords[feature.type]}${how ? ` (${how})` : ''}`,
+        lines: [place, ...texts, ...condition]
+    }
+}
+
+/** What a band is: where a new feature would go. */
+export const describeBand = (band: EventDimension): ItemAccount => ({
+    title: 'Area',
+    lines: [`${trackWords(band.vertical)} · ${spanWords(band.horizontal)}`]
+})
