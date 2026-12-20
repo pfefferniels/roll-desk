@@ -45,6 +45,11 @@ export function Arguable({ asSVG, path, children }: ArguableProps) {
 
     const belief = about['@annotation']?.belief;
 
+    // The reading of a writing does not rest on that writing being read.
+    const ofItself = 'id' in about && selection
+        .flatMap(el => isRollFeature(el) ? readOf(el) : [])
+        .includes(about.id as string)
+
     if (viewOnly && !belief) {
         return asSVG ? <g>{children}</g> : <span>{children}</span>
     }
@@ -77,7 +82,7 @@ export function Arguable({ asSVG, path, children }: ArguableProps) {
                     {!viewOnly && (
                         <Stack direction='column' spacing={1}>
                             {/* What is selected on the desk is what the statement was read from: symbols, edits, or what a copy bears. */}
-                            {selection.length > 0 && selection.every(el => isSymbol(el) || isEdit(el) || isRollFeature(el)) && (
+                            {selection.length > 0 && selection.every(el => isSymbol(el) || isEdit(el) || isRollFeature(el)) && !ofItself && (
                                 <Button
                                     variant='contained'
                                     onClick={() => {

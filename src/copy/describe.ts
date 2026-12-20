@@ -1,6 +1,6 @@
-import { Edition, FeatureOrPatch, RollCopy, TrackMeaning, barOf, spanAsRead } from "linked-rolls"
+import { Edition, FeatureOrPatch, RollCopy, TrackMeaning, barOf, spanAsRead, withBorneFeatures } from "linked-rolls"
 import { noteNameOf, wordsOf } from "../version/laneMeaning"
-import { shortened, textsOf } from "../facsimile/modificationLayout"
+import { textsOf } from "../facsimile/modificationLayout"
 import { tracksOf } from "./picking"
 import type { EventDimension } from "../desk/RollDesk"
 
@@ -8,9 +8,23 @@ import type { EventDimension } from "../desk/RollDesk"
 export interface ItemAccount {
     title: string
     lines: string[]
+    /** What its writings say, each to be held more or less certainly read so. */
+    readings?: Reading[]
     /** Where the text read from the copy differs from what was punched, as an authorised patch makes it. */
     notice?: string
 }
+
+/** What a writing says on one line, named by its transcription: that is what a reading is held of. */
+export interface Reading {
+    id: string
+    text: string
+}
+
+/** What the writings of a feature say, those a patch bears among them. */
+export const readingsOf = (feature: FeatureOrPatch): Reading[] =>
+    withBorneFeatures(feature).flatMap(borne => borne.type === 'Writing'
+        ? textsOf([borne]).map(text => ({ id: borne.transcription.id, text }))
+        : [])
 
 const millimetres = (value: number) => value.toFixed(1)
 
@@ -83,10 +97,10 @@ export const describeFeature = (edition: Edition, copy: RollCopy, feature: Featu
     }
 
     const how = madeWith(feature)
-    const texts = textsOf([feature]).map(text => `“${shortened(text, 48)}”`)
     return {
         title: `${kindWords[feature.type]}${how ? ` (${how})` : ''}`,
-        lines: [place, ...texts, ...condition]
+        lines: [place, ...condition],
+        readings: readingsOf(feature)
     }
 }
 

@@ -199,7 +199,7 @@ describe('describing', () => {
         const copy = copyWith([])
         const account = describeFeature(editionOf(copy), copy, writing('w', 10, 20, 5))
         expect(account.title).toBe('Writing (handwriting)')
-        expect(account.lines).toContain('“ff”')
+        expect(account.readings).toEqual([{ id: 'w-text', text: 'ff' }])
     })
 })
 

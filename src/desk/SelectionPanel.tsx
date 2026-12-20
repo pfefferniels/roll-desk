@@ -1,11 +1,12 @@
 import { Box, Chip, Divider, Paper, Stack, Tooltip, Typography } from "@mui/material"
 import { Clear } from "@mui/icons-material"
-import { FeatureOrPatch, RollCopy, isAuthorised, isRollFeature } from "linked-rolls"
+import { FeatureOrPatch, RollCopy, isAuthorised, isRollFeature, pathIn } from "linked-rolls"
 import { ReactNode, useContext } from "react"
 import { EditionContext } from "../edition/EditionContext"
 import { isHeldMotivation } from "../edition/motivation"
-import { contentsOf, purposeOf } from "../facsimile/modificationLayout"
-import { describeBand, describeFeature, ItemAccount } from "../copy/describe"
+import { contentsOf, purposeOf, shortened } from "../facsimile/modificationLayout"
+import { describeBand, describeFeature, ItemAccount, Reading } from "../copy/describe"
+import { Arguable } from "../accounts/Arguable"
 import { layerLabel, layerOf } from "../copy/layers"
 import { isBand } from "../copy/picking"
 import { LayerAuthorisation } from "../copy/AuthorisationField"
@@ -45,6 +46,23 @@ const LayerChip = ({ copy, feature }: { copy: RollCopy, feature: FeatureOrPatch 
     )
 }
 
+/**
+ * What a writing says, and how certainly it is read so: a hand leaves a
+ * figure open often enough, and what is concluded from the text is no
+ * surer than its reading.
+ */
+const ReadingLine = ({ reading }: { reading: Reading }) => {
+    const { edition } = useContext(EditionContext)
+    const path = edition && pathIn(edition, reading.id)
+    const words = `“${shortened(reading.text, 48)}”`
+
+    return (
+        <Typography variant='caption' component='div' color='text.secondary'>
+            {path ? <Arguable path={path}>{words}</Arguable> : words}
+        </Typography>
+    )
+}
+
 const Item = ({ account, chip, untitled }: { account: ItemAccount, chip?: ReactNode, untitled?: boolean }) => (
     <Box>
         {!untitled && (
@@ -56,6 +74,7 @@ const Item = ({ account, chip, untitled }: { account: ItemAccount, chip?: ReactN
         {account.lines.map(line => (
             <Typography key={line} variant='caption' component='div' color='text.secondary' noWrap>{line}</Typography>
         ))}
+        {account.readings?.map(reading => <ReadingLine key={reading.id} reading={reading} />)}
         {account.notice && (
             <Typography variant='caption' component='div' color='warning.dark'>{account.notice}</Typography>
         )}
