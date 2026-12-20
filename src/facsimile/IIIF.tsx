@@ -91,6 +91,43 @@ export const scaleFactorFor = (service: ImageService, drawnPerScanPixel: SvgPerS
         : Math.min(...service.scaleFactors)
 }
 
+/** How many tiles a scan may take, whole, at the level that is fetched before any of it is in view. */
+const overviewTiles = 8
+
+/** How many tiles cover the whole scan at a scale factor. */
+const tileCount = (service: ImageService, scaleFactor: number): number => {
+    const span = service.tileWidth * scaleFactor
+    return Math.ceil(service.width / span) * Math.ceil(service.height / span)
+}
+
+/**
+ * The finest scale factor at which the whole scan is a handful of
+ * tiles, or the coarsest on offer where none is that coarse. Fetched at
+ * once, it puts a picture, however blurred, under every place of the
+ * roll before the tiles of that place have come.
+ */
+export const overviewFactorOf = (service: ImageService): number => {
+    const few = service.scaleFactors.filter(factor => tileCount(service, factor) <= overviewTiles)
+    return few.length ? Math.min(...few) : Math.max(...service.scaleFactors)
+}
+
+/**
+ * The scale factors a scan is drawn at, one over the other, coarsest
+ * first: the overview, the factor the zoom asks for, and every one
+ * between them. A coarse tile is small, covers much of the roll and
+ * comes soon, so the picture is there at once and sharpens as the finer
+ * tiles arrive, and the level left on zooming stays under the one
+ * zoomed to. A zoom that asks for no more than the overview is drawn at
+ * that alone.
+ */
+export const levelsFor = (service: ImageService, wanted: number): number[] => {
+    const overview = overviewFactorOf(service)
+    if (wanted >= overview) return [wanted]
+    return service.scaleFactors
+        .filter(factor => factor >= wanted && factor <= overview)
+        .sort((a, b) => b - a)
+}
+
 const range = (from: number, to: number) =>
     Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => from + i)
 

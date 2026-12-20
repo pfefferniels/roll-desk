@@ -3,22 +3,32 @@ import { useEffect, useRef, useState } from "react"
 import useIsVisible from "./useIsVisible"
 import { tilePlacement, TilePlacement } from "./scanPlacement"
 import { ScanLayout } from "./scanStrips"
-import { fetchImageService, ImageService, scaleFactorFor, Tile, tilesOf } from "./IIIF"
+import { fetchImageService, ImageService, levelsFor, overviewFactorOf, scaleFactorFor, Tile, tilesOf } from "./IIIF"
+
+interface FacsimileTileProps {
+    tile: Tile
+    placement: TilePlacement
+    /** Whether the tile is fetched without waiting to come into view, as the overview is. */
+    eager?: boolean
+}
+
+/** How far beyond the view a tile is fetched ahead: half a screen along the roll to either side. */
+const fetchAhead = '0px 50% 0px 50%'
 
 /**
- * Fetched once it has scrolled into view, and kept from then on, so
- * that panning back does not have to wait for it again.
+ * Fetched once it comes near the view, and kept from then on, so that
+ * panning back does not have to wait for it again.
  */
-const FacsimileTile = ({ tile, placement }: { tile: Tile, placement: TilePlacement }) => {
+const FacsimileTile = ({ tile, placement, eager }: FacsimileTileProps) => {
     const ref = useRef<SVGRectElement>(null)
-    const visible = useIsVisible(ref)
+    const visible = useIsVisible(ref, fetchAhead)
     const [wanted, setWanted] = useState(false)
     if (visible && !wanted) setWanted(true)
 
     return (
         <>
             <rect ref={ref} {...placement.box} fill='none' pointerEvents='none' />
-            {wanted && (
+            {(wanted || eager) && (
                 <image
                     href={tile.url}
                     width={tile.tileWidth}
@@ -80,11 +90,14 @@ interface FacsimileProps {
  *
  * The strips only part as far as the layout asks. Until then they lie
  * on top of one another, each drawing its share of the whole scan.
+ *
+ * The scan is drawn coarse first and sharpens: see `levelsFor`.
  */
 export const Facsimile = ({ copy, service, layout, opacity }: FacsimileProps) => {
     if (!service || !layout || opacity === 0) return null
 
-    const scaleFactor = scaleFactorFor(service, layout.perRow)
+    const levels = levelsFor(service, scaleFactorFor(service, layout.perRow))
+    const overview = overviewFactorOf(service)
 
     return (
         <g className='facsimile' opacity={opacity}>
@@ -96,12 +109,18 @@ export const Facsimile = ({ copy, service, layout, opacity }: FacsimileProps) =>
                             <rect {...clip} />
                         </clipPath>
                         <g clipPath={`url(#${clipId})`}>
-                            {tilesOf(service, scaleFactor, source).map(tile => (
-                                <FacsimileTile
-                                    key={tile.url}
-                                    tile={tile}
-                                    placement={tilePlacement(placement, tile, scaleFactor)}
-                                />
+                            {/* Coarsest first, so that each finer level covers the one under it as it comes. */}
+                            {levels.map(scaleFactor => (
+                                <g key={scaleFactor}>
+                                    {tilesOf(service, scaleFactor, source).map(tile => (
+                                        <FacsimileTile
+                                            key={tile.url}
+                                            tile={tile}
+                                            placement={tilePlacement(placement, tile, scaleFactor)}
+                                            eager={scaleFactor === overview}
+                                        />
+                                    ))}
+                                </g>
                             ))}
                         </g>
                     </g>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { px } from 'linked-rolls'
-import { ImageService, scaleFactorFor, tilesOf } from './IIIF'
+import { ImageService, levelsFor, overviewFactorOf, scaleFactorFor, tilesOf } from './IIIF'
 import { svgPerScanPixel } from '../canvas/units'
 
 const service: ImageService = {
@@ -40,5 +40,35 @@ describe('naming the tiles of an image service', () => {
 
     it('names no tile for a span outside the scan', () => {
         expect(tilesOf(service, 2, { from: px(5000), to: px(6000) })).toEqual([])
+    })
+})
+
+describe('drawing a scan coarse first', () => {
+    // A roll as Stanford serves it: sixteen metres at 300 dpi.
+    const roll: ImageService = {
+        baseUrl: 'https://example.org/iiif/roll',
+        width: px(4096),
+        height: px(196560),
+        tileWidth: px(1024),
+        scaleFactors: [1, 2, 4, 8, 16, 32, 64]
+    }
+
+    it('takes for the overview the finest scale at which the whole scan is a handful of tiles', () => {
+        expect(overviewFactorOf(roll)).toEqual(32)
+        expect(tilesOf(roll, 32, { from: px(0), to: roll.width })).toHaveLength(6)
+    })
+
+    it('takes the coarsest scale on offer where none is that coarse', () => {
+        expect(overviewFactorOf({ ...roll, scaleFactors: [1, 2, 4] })).toEqual(4)
+    })
+
+    it('draws every scale from the overview down to the one the zoom asks for, coarsest first', () => {
+        expect(levelsFor(roll, 8)).toEqual([32, 16, 8])
+        expect(levelsFor(roll, 1)).toEqual([32, 16, 8, 4, 2, 1])
+    })
+
+    it('draws a zoom that asks for no more than the overview at that scale alone', () => {
+        expect(levelsFor(roll, 32)).toEqual([32])
+        expect(levelsFor(roll, 64)).toEqual([64])
     })
 })
