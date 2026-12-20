@@ -8,13 +8,13 @@ import { Box, convexHull, cornersOf, padded, Point } from "../geometry/drawing"
 import { roundedHull } from "../geometry/roundedHull"
 import { svg } from "../canvas/units"
 import { Arguable } from "../accounts/Arguable"
-import { Name } from "../accounts/Name"
 import { dateStatement } from "../edition/dateStatement"
 import { clustersOf, contentsOf, narrowestAround, placeTags, purposeOf, shortened, textsOf } from "./modificationLayout"
 import { drawnPointAt } from "../canvas/pointer"
 import { Hand } from "./laterHand"
 import { authorisationWords } from "../copy/layers"
 import { LayerAuthorisation } from "../copy/AuthorisationField"
+import { LayerWhoAndWhen, WhoAndWhenButton } from "../copy/WhoAndWhen"
 
 /** How far an outline keeps from the features it is drawn round. */
 const outlinePadding = svg(4)
@@ -72,6 +72,7 @@ const useActLayouts = (modifications: readonly Modification[]): ActLayout[] => {
             }]
         })
 
+        // What stands at the edge of the paper is named from the room the view leaves above the bar.
         return placeTags(
             drawn.map(act => ({ ...act, width: svg((act.label.length + (act.authorised ? 2 : 0)) * tagCharacter + tagPadding) })),
             tagHeight,
@@ -145,7 +146,7 @@ const ActAccount = ({ modification, label, path, copy, index }: {
     copy: RollCopy
     index: number
 }) => {
-    const { actor, date, authorisedBy } = modification
+    const { authorisedBy } = modification
     const { viewOnly } = useContext(EditionContext)
 
     return (
@@ -153,25 +154,15 @@ const ActAccount = ({ modification, label, path, copy, index }: {
             <Typography variant='overline' color='text.secondary' sx={{ lineHeight: 1.5 }}>
                 Later modification · {modification.type}
             </Typography>
-            <Typography variant='body2' fontWeight='bold'>{capitalised(label)}</Typography>
+            <Stack direction='row' alignItems='center'>
+                <Typography variant='body2' fontWeight='bold' sx={{ flexGrow: 1 }}>{capitalised(label)}</Typography>
+                <WhoAndWhenButton copy={copy} index={index} />
+            </Stack>
             <Typography variant='body2'>{contentsLine(modification)}</Typography>
             {textsOf(featuresMadeBy(modification)).map(text => (
                 <Typography key={text} variant='body2' sx={{ fontStyle: 'italic' }}>“{text}”</Typography>
             ))}
-            {actor && (
-                <Typography variant='body2' component='div'>
-                    {path
-                        ? <Arguable path={[...path, 'actor']}>by <Name named={actor} /></Arguable>
-                        : <>by <Name named={actor} /></>}
-                </Typography>
-            )}
-            {date && (
-                <Typography variant='body2' component='div'>
-                    {path
-                        ? <Arguable path={[...path, 'date']}>{dateStatement(date)}</Arguable>
-                        : dateStatement(date)}
-                </Typography>
-            )}
+            <LayerWhoAndWhen copy={copy} index={index} />
             {viewOnly
                 ? (
                     <Typography variant='body2' component='div'>

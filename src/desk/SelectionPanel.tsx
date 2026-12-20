@@ -9,6 +9,7 @@ import { describeBand, describeFeature, ItemAccount } from "../copy/describe"
 import { layerLabel, layerOf } from "../copy/layers"
 import { isBand } from "../copy/picking"
 import { LayerAuthorisation } from "../copy/AuthorisationField"
+import { LayerWhoAndWhen, WhoAndWhenButton } from "../copy/WhoAndWhen"
 import { FeatureActions } from "../copy/FeatureActions"
 import { ToolButton } from "./ToolButton"
 import type { UserSelection } from "./RollDesk"
@@ -70,8 +71,8 @@ const idWords = (item: UserSelection): string => {
 /**
  * What is selected, told item by item: on a copy, what each feature is,
  * where it lies, what the bar reads of it and which later layer it
- * belongs to, with the authorisation of those layers to be changed in
- * place, and what can be done with it next.
+ * belongs to, with who carried those layers out, when, and whether they
+ * are authorised to be stated in place, and what can be done with it next.
  */
 export const SelectionPanel = ({ selection, onClear, copy, children, cite }: SelectionPanelProps) => {
     const { edition, viewOnly } = useContext(EditionContext)
@@ -153,9 +154,13 @@ export const SelectionPanel = ({ selection, onClear, copy, children, cite }: Sel
                 <Stack spacing={1} sx={{ mt: 1.5 }}>
                     {laterLayers.map(({ index, act }) => (
                         <Box key={index}>
-                            <Typography variant='caption' fontWeight='bold' component='div' noWrap>
-                                Layer {index + 1}: {purposeOf(act)}
-                            </Typography>
+                            <Stack direction='row' alignItems='center'>
+                                <Typography variant='caption' fontWeight='bold' component='div' noWrap sx={{ flexGrow: 1 }}>
+                                    Layer {index + 1}: {purposeOf(act)}
+                                </Typography>
+                                <WhoAndWhenButton copy={copy} index={index} />
+                            </Stack>
+                            <LayerWhoAndWhen copy={copy} index={index} />
                             <LayerAuthorisation copy={copy} index={index} />
                         </Box>
                     ))}

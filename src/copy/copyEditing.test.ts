@@ -5,7 +5,7 @@ import { emptyEdition } from '../edition/EditionContext'
 import { hole } from '../edition/editionFixture'
 import type { EventDimension, UserSelection } from '../desk/RollDesk'
 import { banded, enclosedBy, featureAt, isBand, picked } from './picking'
-import { authorisationWords, authorisingAgentOf, featureActFor, layerOf, layersFor } from './layers'
+import { actNamedBy, actorStated, authorisationWords, authorisingAgentOf, featureActFor, layerOf, layersFor, stateWhoAndWhen } from './layers'
 import { describeBand, describeFeature, trackWords } from './describe'
 import { addingTo, featureFrom, FeatureFields, movingTo } from './newFeature'
 
@@ -125,6 +125,42 @@ describe('layers', () => {
         expect(authorisationWords({ authorisedBy: welte })).toBe('authorised by Welte')
         expect(authorisationWords({ authorisedBy: held('likely') })).toBe('authorised by Welte, held likely')
         expect(authorisationWords({ authorisedBy: held('possible') })).toBe('authorised by Welte, held possible: not in the text')
+    })
+
+    it('names an act by a feature it made, a removal by one it took off', () => {
+        const removing = copyWith([chain], [...copy.modifications, { type: 'Removal', removed: ['label'] }])
+        expect(actNamedBy(removing, 'glued')).toBe(0)
+        expect(actNamedBy(removing, 'added')).toBe(1)
+        expect(actNamedBy(removing, 'label')).toBe(2)
+        expect(actNamedBy(removing, 'chain')).toBeUndefined()
+    })
+
+    it('states a person by name and record, keeping the belief held of an earlier statement', () => {
+        expect(actorStated('  ', 'https://d-nb.info/gnd/1')).toBeUndefined()
+        expect(actorStated(' Peter Phillips ', '')).toEqual({ name: 'Peter Phillips', sameAs: [] })
+        expect(actorStated('Peter Phillips', ' https://d-nb.info/gnd/1 ')).toEqual({ name: 'Peter Phillips', sameAs: ['https://d-nb.info/gnd/1'] })
+
+        const annotation = { id: 'n', belief: { type: 'belief' as const, id: 'b', certainty: 'likely' as const, reasons: [] } }
+        const before = { name: 'P. Phillips', sameAs: [], '@annotation': annotation }
+        expect(actorStated('Peter Phillips', '', before)).toEqual({ name: 'Peter Phillips', sameAs: [], '@annotation': annotation })
+    })
+
+    it('states who carried a later act out and when, and takes back what is no longer given', () => {
+        const phillips = { name: 'Peter Phillips', sameAs: [] }
+        const date = { within: new Date('1976-10-06') }
+        const edition = editionOf(copy)
+
+        const stated = produce(edition, stateWhoAndWhen('copy', 'added', { actor: phillips, date }))
+        expect(stated.copies[0]?.modifications[1]).toMatchObject({ actor: phillips, date, purpose: 'technical-improvement' })
+        expect(stated.copies[0]?.modifications[0]).toEqual(copy.modifications[0])
+
+        const dated = produce(stated, stateWhoAndWhen('copy', 'added', { date }))
+        expect(dated.copies[0]?.modifications[1]).not.toHaveProperty('actor')
+        expect(dated.copies[0]?.modifications[1]).toMatchObject({ date })
+
+        // The punching, and a feature the copy does not bear, name no later act.
+        expect(produce(edition, stateWhoAndWhen('copy', 'chain', { actor: phillips }))).toEqual(edition)
+        expect(produce(edition, stateWhoAndWhen('other', 'added', { actor: phillips }))).toEqual(edition)
     })
 
     it('takes the authorising agent from the copy, else from most copies', () => {

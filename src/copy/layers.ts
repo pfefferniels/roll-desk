@@ -1,6 +1,7 @@
 import {
-    Agent, Edition, FeatureAct, FeatureOrPatch, FeatureType, Modification, ModificationPurpose, ObjectAssumption,
-    RollCopy, certaintyOf, featuresMadeBy, isAsserted, isAuthorised, withBorneFeatures
+    ActorAssignment, Agent, DateAssignment, Edition, EditionOp, FeatureAct, FeatureOrPatch, FeatureType, Modification,
+    ModificationPurpose, ObjectAssumption, RollCopy, certaintyOf, featuresMadeBy, isAsserted, isAuthorised, stateOf,
+    withBorneFeatures
 } from "linked-rolls"
 import { contentsOf, purposeOf } from "../facsimile/modificationLayout"
 
@@ -100,4 +101,55 @@ export const authorisingAgentOf = (edition: Pick<Edition, 'copies'>, copy: Pick<
     })
     const [most] = [...counts.values()].sort((a, b) => b.count - a.count)
     return most?.agent ?? { name: 'Manufacturer', sameAs: [] }
+}
+
+/** Who carried a later act out and when, as far as the edition states either. */
+export interface WhoAndWhen {
+    actor?: ActorAssignment
+    date?: DateAssignment
+}
+
+/**
+ * The person a name and an authority record state, or nobody where no
+ * name is given. The belief held about an earlier statement stays with
+ * the new one, as it does for a date.
+ */
+export const actorStated = (name: string, authority: string, previous?: ActorAssignment): ActorAssignment | undefined => {
+    const named = name.trim()
+    if (!named) return undefined
+
+    const record = authority.trim()
+    return {
+        name: named,
+        sameAs: record ? [record] : [],
+        ...(previous?.['@annotation'] && { '@annotation': previous['@annotation'] })
+    }
+}
+
+/** Where the act a feature names stands among the copy's later acts: one that made it, or a removal that took it off. */
+export const actNamedBy = (copy: Pick<RollCopy, 'modifications'>, featureId: string): number | undefined => {
+    const index = copy.modifications.findIndex(act =>
+        featuresMadeBy(act).some(feature => feature.id === featureId)
+        || (act.type === 'Removal' && act.removed.includes(featureId)))
+    return index < 0 ? undefined : index
+}
+
+/**
+ * States who carried out the later act a feature names and when, in
+ * place of what was stated before: what is not given is stated no
+ * longer. The act is named as `stateAuthorisation` names it, and the
+ * punching of the copy by nothing here.
+ */
+export const stateWhoAndWhen = (copyId: string, featureId: string, { actor, date }: WhoAndWhen): EditionOp => draft => {
+    // The act is looked for in the plain state, and only what changes is written to the draft.
+    const copyAt = stateOf(draft).copies.findIndex(copy => copy.id === copyId)
+    const plain = stateOf(draft).copies[copyAt]
+    const actAt = plain && actNamedBy(plain, featureId)
+    const act = actAt === undefined ? undefined : draft.copies[copyAt]?.modifications[actAt]
+    if (!act) return
+
+    if (actor) act.actor = actor
+    else delete act.actor
+    if (date) act.date = date
+    else delete act.date
 }
