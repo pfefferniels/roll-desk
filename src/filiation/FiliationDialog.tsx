@@ -1,10 +1,10 @@
-import { Alert, Button, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, LinearProgress, Stack, Typography, useMediaQuery, useTheme } from "@mui/material"
+import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, LinearProgress, Stack, Typography, useMediaQuery, useTheme } from "@mui/material"
 import { Edition, StemmaProposal } from "linked-rolls"
 import { produce } from "immer"
 import { useContext, useEffect, useRef, useState } from "react"
 import { EditionContext } from "../edition/EditionContext"
 import { useSnackbar } from "../desk/SnackbarContext"
-import { adoption, asSentence, defaultTyping, FiliationReply, FiliationRequest, optionsOf } from "./filiation"
+import { adoption, asSentence, defaultTyping, FiliationReply, FiliationRequest, hasEditorsEdits, optionsOf } from "./filiation"
 import { FiliationFields } from "./FiliationFields"
 import { ProposalAccount } from "./ProposalAccount"
 import { alignmentWarnings } from "../copy/alignmentStanding"
@@ -110,12 +110,6 @@ export const FiliationDialog = ({ onClose }: FiliationDialogProps) => {
             <DialogTitle>Filiation</DialogTitle>
             <DialogContent dividers>
                 <Stack spacing={2}>
-                    <DialogContentText>
-                        Proposes a stemma from the copies alone. Every stemma their systems admit is
-                        scored by what it has to let arise and be lost, and the least costly is set
-                        against the edition&apos;s own. Nothing changes until it is adopted.
-                    </DialogContentText>
-
                     {misaligned.length > 0 && (
                         <Alert severity='warning'>
                             {misaligned.map(sentence => <div key={sentence}>{sentence}</div>)}
@@ -130,7 +124,7 @@ export const FiliationDialog = ({ onClose }: FiliationDialogProps) => {
                         typed={typed}
                         onType={(field, text) => setTyped(before => ({ ...before, [field]: text }))}
                         pin={pin}
-                        onPin={setPin}
+                        onPin={edition && hasEditorsEdits(edition) ? setPin : undefined}
                         withEdits={withEdits}
                         onWithEdits={proposeEdits}
                         onReset={() => {

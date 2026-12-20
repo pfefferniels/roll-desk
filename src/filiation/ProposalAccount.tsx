@@ -16,9 +16,8 @@ const ignore = () => { }
 const nothingSelected: [] = []
 
 /**
- * A selection of the dialog's own, so that pointing at a slice of a
- * stemma here marks the same motivation in the other, and does not
- * reach the desk behind the dialog.
+ * A selection of the dialog's own, so that pointing at a slice of the
+ * stemma here does not reach the desk behind the dialog.
  */
 const OwnSelection = ({ children }: { children: ReactNode }) => {
     const [pointed, setPointed] = useState<HeldMotivation>()
@@ -31,24 +30,20 @@ const OwnSelection = ({ children }: { children: ReactNode }) => {
 }
 
 interface StemmaOfProps {
-    title: string
     edition: Edition
     problems: readonly ConstraintProblem[]
 }
 
 /** The stemma of an edition, which need not be the desk's, drawn as the desk draws its own. */
-const StemmaOf = ({ title, edition, problems }: StemmaOfProps) => {
+const StemmaOf = ({ edition, problems }: StemmaOfProps) => {
     const context = useContext(EditionContext)
 
     return (
-        <Stack alignItems='center'>
-            <Typography variant='overline' color='text.secondary'>{title}</Typography>
-            <Box sx={{ border: '1px solid #e5e7eb', borderRadius: 1 }}>
-                <EditionContext.Provider value={{ ...context, edition, viewOnly: true }}>
-                    <Stemma currentVersionId={undefined} problems={problems} height={340} onClick={ignore} onHold={ignore} />
-                </EditionContext.Provider>
-            </Box>
-        </Stack>
+        <Box sx={{ border: '1px solid #e5e7eb', borderRadius: 1 }}>
+            <EditionContext.Provider value={{ ...context, edition, viewOnly: true }}>
+                <Stemma currentVersionId={undefined} problems={problems} height={340} onClick={ignore} onHold={ignore} />
+            </EditionContext.Provider>
+        </Box>
     )
 }
 
@@ -164,17 +159,19 @@ interface ProposalAccountProps {
 }
 
 /**
- * A proposed stemma set against the edition's own: what it is and what
- * it costs, both drawn side by side, what adopting it changes version by
- * version, how firmly the copies decide it, and what it leaves unsettled.
+ * A proposed stemma, drawn as the edition would have it once adopted;
+ * the one it has stands on the desk behind. That is what a proposal is
+ * judged by at a glance, so the rest waits under Details until it is
+ * asked for: what the stemma is and what it costs, what adopting it
+ * changes version by version, how firmly the copies decide it, and what
+ * it leaves unsettled.
  */
 export const ProposalAccount = ({ edition, proposal, preview, withEdits }: ProposalAccountProps) => {
     const copyName = useMemo(() => copyNames(edition), [edition])
     const versionName = useMemo(() => proposedNames(proposal, edition, preview), [proposal, edition, preview])
     const rows = useMemo(() => changeRows(edition, preview), [edition, preview])
     const edits = useMemo(() => withEdits ? editRows(preview) : [], [preview, withEdits])
-    const problemsBefore = useMemo(() => constraintProblems(edition), [edition])
-    const problemsAfter = useMemo(() => constraintProblems(preview), [preview])
+    const problems = useMemo(() => constraintProblems(preview), [preview])
 
     const conflicts = conflictRows(proposal, copyName, versionName)
     const deviations = deviationRows(proposal, copyName, versionName)
@@ -186,138 +183,145 @@ export const ProposalAccount = ({ edition, proposal, preview, withEdits }: Propo
 
     return (
         <Stack spacing={2}>
-            <Box>
-                <Typography>
-                    <Box component='span' sx={notation}>{proposal.notation}</Box>, at a cost
-                    of {amount(proposal.cost)}, the least of {proposal.scored.toLocaleString('en')} stemmata scored.
-                </Typography>
-                <Typography variant='caption' color='text.secondary'>
-                    A lost version is written *, the versions derived from one in brackets after it.
-                </Typography>
-            </Box>
-
-            <AccountSection
-                title={`Copies carrying one text · ${texts.length}`}
-                hint={`Copies of one system that differ in no more than ${proposal.sameText} readings, or that the edition gives one version, are one version of the stemma. What one of them lacks of it is a reading that copy does not show.`}
-            >
-                {texts.map(text => (
-                    <Typography key={text.copies.join()} variant='body2'>
-                        {listed(text.copies)}, {readingsApart(text.differences)}{text.stated ? ', as the edition has it' : ''}.
-                    </Typography>
-                ))}
-                {texts.length === 0 && (
-                    <Typography variant='body2'>Every copy carries a text of its own.</Typography>
-                )}
-                {proposal.apart.length > 0 && (
-                    <Typography variant='caption' color='text.secondary'>
-                        Closest kept apart: {proposal.apart.slice(0, 3).map(pair =>
-                            `${listed(pair.copies.map(copyName))}, ${readingsApart(pair.differences)}`).join('; ')}.
-                    </Typography>
-                )}
-            </AccountSection>
-
             <OwnSelection>
-                <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} justifyContent='center' alignItems='center'>
-                    <StemmaOf title='As the edition stands' edition={edition} problems={problemsBefore} />
-                    <StemmaOf title='As proposed' edition={preview} problems={problemsAfter} />
+                <Stack alignItems='center'>
+                    <StemmaOf edition={preview} problems={problems} />
                 </Stack>
             </OwnSelection>
 
             <AccountSection
-                title={`What adopting changes · ${changed} of ${rows.length} versions`}
-                hint='The symbols each version inserts and deletes as the edition stands, kept, gone or added as proposed.'
+                title='Details'
+                hint='What the proposed stemma is and costs, what adopting it changes version by version, how firmly the copies decide it, and what it leaves unsettled.'
+                folded
             >
-                <ChangeTable rows={rows} />
-            </AccountSection>
-
-            {withEdits && (
-                <AccountSection
-                    title={`The edits proposed · ${unmotivated} left to motivate`}
-                    hint='What each version changes, grouped into edits, each a musical or a technical change as its shape says. The edits you gave a reason stay as they are.'
-                >
-                    <EditTable rows={edits} />
-                </AccountSection>
-            )}
-
-            <AccountSection
-                title='How firmly the copies decide it'
-                hint='For each grouping of the stemma, how much more the best stemma without it costs.'
-            >
-                {proposal.supports.map((support, index) => (
-                    <Box key={index}>
-                        <Typography variant='body2'>{supportLabel(support, copyName)}.</Typography>
-                        <Typography variant='caption' color='text.secondary'>{marginLabel(support.margin)}.</Typography>
-                    </Box>
-                ))}
-                {proposal.alternatives.length > 0 && (
+                <Stack spacing={2} sx={{ pt: 0.5 }}>
                     <Box>
-                        <Typography variant='body2'>The runners-up:</Typography>
-                        {proposal.alternatives.map(alternative => (
-                            <Typography key={alternative.notation} variant='body2' sx={{ pl: 2 }}>
-                                <Box component='span' sx={notation}>{alternative.notation}</Box>
-                                {` +${amount(alternative.cost - proposal.cost)}`}
+                        <Typography>
+                            <Box component='span' sx={notation}>{proposal.notation}</Box>, at a cost
+                            of {amount(proposal.cost)}, the least of {proposal.scored.toLocaleString('en')} stemmata scored.
+                        </Typography>
+                        <Typography variant='caption' color='text.secondary'>
+                            A lost version is written *, the versions derived from one in brackets after it.
+                        </Typography>
+                    </Box>
+
+                    <AccountSection
+                        title={`Copies carrying one text · ${texts.length}`}
+                        hint={`Copies of one system that differ in no more than ${proposal.sameText} readings, or that the edition gives one version, are one version of the stemma. What one of them lacks of it is a reading that copy does not show.`}
+                    >
+                        {texts.map(text => (
+                            <Typography key={text.copies.join()} variant='body2'>
+                                {listed(text.copies)}, {readingsApart(text.differences)}{text.stated ? ', as the edition has it' : ''}.
                             </Typography>
                         ))}
-                    </Box>
-                )}
-            </AccountSection>
+                        {texts.length === 0 && (
+                            <Typography variant='body2'>Every copy carries a text of its own.</Typography>
+                        )}
+                        {proposal.apart.length > 0 && (
+                            <Typography variant='caption' color='text.secondary'>
+                                Closest kept apart: {proposal.apart.slice(0, 3).map(pair =>
+                                    `${listed(pair.copies.map(copyName))}, ${readingsApart(pair.differences)}`).join('; ')}.
+                            </Typography>
+                        )}
+                    </AccountSection>
 
-            <AccountSection
-                title={`Readings arising more than once · ${conflicts.length}`}
-                hint='Readings the stemma lets arise in more than one version. Adopted, each becomes a symbol of its own in each.'
-                folded
-            >
-                <ListTable
-                    headings={['Reading', 'At', 'Carried by', 'Inserted by']}
-                    rows={conflicts.map(row => ({
-                        key: row.reading,
-                        cells: [row.meaning, row.place, listed(row.copies), listed(row.versions)]
-                    }))}
-                />
-            </AccountSection>
+                    <AccountSection
+                        title={`What adopting changes · ${changed} of ${rows.length} versions`}
+                        hint='The symbols each version inserts and deletes as the edition stands, kept, gone or added as proposed.'
+                    >
+                        <ChangeTable rows={rows} />
+                    </AccountSection>
 
-            <AccountSection
-                title={`Readings a copy does not show · ${deviations.length}`}
-                hint='Readings a version holds although the copy carrying it lacks them.'
-                folded
-            >
-                <ListTable
-                    headings={['Version', 'Copy', 'Reading', 'At']}
-                    rows={deviations.map(row => ({
-                        key: `${row.version} ${row.reading}`,
-                        cells: [row.version, row.copy, row.meaning, row.place]
-                    }))}
-                />
-            </AccountSection>
+                    {withEdits && (
+                        <AccountSection
+                            title={`The edits proposed · ${unmotivated} left to motivate`}
+                            hint='What each version changes, grouped into edits, each a musical or a technical change as its shape says. The edits you gave a reason stay as they are.'
+                        >
+                            <EditTable rows={edits} />
+                        </AccountSection>
+                    )}
 
-            <AccountSection
-                title={`Your edits not kept · ${unpinned.length}`}
-                hint='Edits written in the editor rather than by a collation, which the proposal does not keep as they are. Adopted, they go.'
-                folded
-            >
-                <ListTable
-                    headings={['Edit', 'Version', 'Why', 'Motivation']}
-                    rows={unpinned.map(row => ({
-                        key: row.edit,
-                        cells: [
-                            <Box component='span' key='edit' title={row.edit} sx={notation}>{row.edit.slice(0, 8)}</Box>,
-                            row.version,
-                            row.reason,
-                            row.motivation ?? ''
-                        ]
-                    }))}
-                />
-            </AccountSection>
+                    <AccountSection
+                        title='How firmly the copies decide it'
+                        hint='For each grouping of the stemma, how much more the best stemma without it costs.'
+                    >
+                        {proposal.supports.map((support, index) => (
+                            <Box key={index}>
+                                <Typography variant='body2'>{supportLabel(support, copyName)}.</Typography>
+                                <Typography variant='caption' color='text.secondary'>{marginLabel(support.margin)}.</Typography>
+                            </Box>
+                        ))}
+                        {proposal.alternatives.length > 0 && (
+                            <Box>
+                                <Typography variant='body2'>The runners-up:</Typography>
+                                {proposal.alternatives.map(alternative => (
+                                    <Typography key={alternative.notation} variant='body2' sx={{ pl: 2 }}>
+                                        <Box component='span' sx={notation}>{alternative.notation}</Box>
+                                        {` +${amount(alternative.cost - proposal.cost)}`}
+                                    </Typography>
+                                ))}
+                            </Box>
+                        )}
+                    </AccountSection>
 
-            <AccountSection
-                title={`Readings taken for the base text · ${baseText.length}`}
-                hint='Readings only the less refined side of the root carries, taken for the base text since the other side has them moved or cleaned up.'
-                folded
-            >
-                <ListTable
-                    headings={['Reading', 'At', 'Carried by']}
-                    rows={baseText.map(row => ({ key: row.reading, cells: [row.meaning, row.place, listed(row.copies)] }))}
-                />
+                    <AccountSection
+                        title={`Readings arising more than once · ${conflicts.length}`}
+                        hint='Readings the stemma lets arise in more than one version. Adopted, each becomes a symbol of its own in each.'
+                        folded
+                    >
+                        <ListTable
+                            headings={['Reading', 'At', 'Carried by', 'Inserted by']}
+                            rows={conflicts.map(row => ({
+                                key: row.reading,
+                                cells: [row.meaning, row.place, listed(row.copies), listed(row.versions)]
+                            }))}
+                        />
+                    </AccountSection>
+
+                    <AccountSection
+                        title={`Readings a copy does not show · ${deviations.length}`}
+                        hint='Readings a version holds although the copy carrying it lacks them.'
+                        folded
+                    >
+                        <ListTable
+                            headings={['Version', 'Copy', 'Reading', 'At']}
+                            rows={deviations.map(row => ({
+                                key: `${row.version} ${row.reading}`,
+                                cells: [row.version, row.copy, row.meaning, row.place]
+                            }))}
+                        />
+                    </AccountSection>
+
+                    <AccountSection
+                        title={`Your edits not kept · ${unpinned.length}`}
+                        hint='Edits written in the editor rather than by a collation, which the proposal does not keep as they are. Adopted, they go.'
+                        folded
+                    >
+                        <ListTable
+                            headings={['Edit', 'Version', 'Why', 'Motivation']}
+                            rows={unpinned.map(row => ({
+                                key: row.edit,
+                                cells: [
+                                    <Box component='span' key='edit' title={row.edit} sx={notation}>{row.edit.slice(0, 8)}</Box>,
+                                    row.version,
+                                    row.reason,
+                                    row.motivation ?? ''
+                                ]
+                            }))}
+                        />
+                    </AccountSection>
+
+                    <AccountSection
+                        title={`Readings taken for the base text · ${baseText.length}`}
+                        hint='Readings only the less refined side of the root carries, taken for the base text since the other side has them moved or cleaned up.'
+                        folded
+                    >
+                        <ListTable
+                            headings={['Reading', 'At', 'Carried by']}
+                            rows={baseText.map(row => ({ key: row.reading, cells: [row.meaning, row.place, listed(row.copies)] }))}
+                        />
+                    </AccountSection>
+                </Stack>
             </AccountSection>
         </Stack>
     )
