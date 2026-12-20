@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { Edition, Writing } from 'linked-rolls'
-import { actorOf, citationOf, comprehendedOf, reasonLabels } from './reasons'
+import { degrees, Edition, Writing } from 'linked-rolls'
+import { actorOf, citationOf, comprehendedOf, readOf, reasonLabels, turnOf } from './reasons'
 import { fixtureEdition, hole, ids } from './editionFixture'
 
 describe('what a reason is introduced as', () => {
@@ -92,6 +92,7 @@ describe('what a meaning comprehension reads', () => {
         expect(comprehendedOf(edition, 'date')).toEqual({
             text: '225. Fritz. 18 Jan 09.',
             depiction: 'https://example.org/date.jpg',
+            turn: 180,
             drawnAs: 'date-writing'
         })
     })
@@ -100,6 +101,7 @@ describe('what a meaning comprehension reads', () => {
         expect(comprehendedOf(edition, 'title')).toEqual({
             text: 'Träumerei\nR. Schumann',
             depiction: 'https://example.org/patch.jpg',
+            turn: 180,
             drawnAs: 'patch'
         })
     })
@@ -112,8 +114,33 @@ describe('what a meaning comprehension reads', () => {
         expect(comprehendedOf(edition, 'date-writing')).toEqual({
             text: undefined,
             depiction: 'https://example.org/date.jpg',
+            turn: 180,
             drawnAs: 'date-writing'
         })
+    })
+
+    it('turns the picture of a writing until it reads upright, and shows anything else as the desk does', () => {
+        const turned = (rotation: number): Writing => ({ ...writing('w', 'x'), rotation: { value: degrees(rotation), unit: 'deg' } })
+
+        // Across the roll, as a label reads; along it from beginning to end, as the day a copy was punched on does.
+        expect(turnOf([writing('w', 'x')])).toBe(180)
+        expect(turnOf([turned(270)])).toBe(270)
+        expect(turnOf([turned(90)])).toBe(90)
+        expect(turnOf([turned(180)])).toBe(0)
+        expect(turnOf([hole('bare', 10, 20, 50)])).toBe(270)
+    })
+
+    it('reads a selected writing in its transcription, a patch in what is written on it, anything else as itself', () => {
+        const [copy] = edition.copies
+        const [alteration, attachment] = copy?.modifications ?? []
+        const date = alteration?.type === 'Alteration' ? alteration.produced[0] : undefined
+        const patch = attachment?.type === 'Attachment' ? attachment.added[0] : undefined
+        if (!date || !patch) throw new Error('the fixture has a date and a label')
+
+        expect(readOf(date)).toEqual(['date'])
+        expect(readOf(patch)).toEqual(['title'])
+        expect(readOf(hole('bare', 10, 20, 50))).toEqual(['bare'])
+        expect(readOf({ id: 'edit' })).toEqual(['edit'])
     })
 
     it('reads nothing under an id the edition lacks', () => {

@@ -2,7 +2,7 @@ import { Delete } from "@mui/icons-material"
 import { Link, List, ListItem, Stack, Typography } from "@mui/material"
 import { ToolButton } from "../desk/ToolButton"
 import { AnyArgumentation, Belief, MeaningComprehension, TimeSpan } from "linked-rolls"
-import { ReactNode, useContext } from "react"
+import { ReactNode, useContext, useState } from "react"
 import { EditionContext } from "../edition/EditionContext"
 import { actorOf, Citation, citationOf, comprehendedOf, reasonLabels } from "../edition/reasons"
 import { appliedBy, ruleLabel, useRules } from "../edition/rules"
@@ -87,6 +87,45 @@ const Ran = ({ reason }: { reason: AnyArgumentation }) => {
     )
 }
 
+/** The longest side a picture from the scan is shown at beside a reason. */
+const depictionSide = 380
+
+/**
+ * A picture cut from the scan, turned to be looked at. It is sized once
+ * it has come, since only then is it known how it stands turned.
+ */
+const Depiction = ({ src, alt, turn }: { src: string, alt: string, turn: number }) => {
+    const [natural, setNatural] = useState<{ width: number, height: number }>()
+    const onItsSide = Math.round(turn / 90) % 2 !== 0
+    const shown = natural && (onItsSide ? { width: natural.height, height: natural.width } : natural)
+    const scale = shown ? Math.min(1, depictionSide / shown.width, depictionSide / shown.height) : 1
+
+    return (
+        <span style={{
+            display: 'block',
+            position: 'relative',
+            overflow: 'hidden',
+            marginTop: 4,
+            width: shown ? shown.width * scale : 0,
+            height: shown ? shown.height * scale : 0
+        }}>
+            <img
+                src={src}
+                alt={alt}
+                onLoad={event => setNatural({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })}
+                style={{
+                    position: 'absolute',
+                    left: '50%',
+                    top: '50%',
+                    width: natural ? natural.width * scale : undefined,
+                    maxWidth: 'none',
+                    transform: `translate(-50%, -50%) rotate(${turn}deg)`
+                }}
+            />
+        </span>
+    )
+}
+
 /**
  * What a meaning comprehension reads: a text in its words and a picture
  * of it from the scan, together leading to where the copy draws it.
@@ -97,7 +136,7 @@ const Comprehended = ({ reason }: { reason: MeaningComprehension }) => {
     if (!edition) return null
 
     return reason.comprehends.map(id => {
-        const { text, depiction, drawnAs } = comprehendedOf(edition, id) ?? {}
+        const { text, depiction, turn, drawnAs } = comprehendedOf(edition, id) ?? {}
 
         if (!text && !depiction) {
             return (
@@ -115,9 +154,7 @@ const Comprehended = ({ reason }: { reason: MeaningComprehension }) => {
                             “{text}”
                         </Typography>
                     )}
-                    {depiction && (
-                        <img src={depiction} alt={text ? '' : 'On the scan'} width={200} style={{ display: 'block', maxWidth: '100%', marginTop: 4 }} />
-                    )}
+                    {depiction && <Depiction src={depiction} alt={text ? '' : 'On the scan'} turn={turn ?? 0} />}
                 </EntityLink>
             </Stack>
         )

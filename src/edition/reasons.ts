@@ -1,4 +1,4 @@
-import { AnyArgumentation, derivationsOf, Edition, getAt, isPlaced, isRollFeature, isSymbol, NestedFeature, pathIn } from "linked-rolls"
+import { AnyArgumentation, derivationsOf, Edition, getAt, isPlaced, isRollFeature, isSymbol, NestedFeature, pathIn, WithId, withBorneFeatures } from "linked-rolls"
 import { linkTarget } from "./addresses"
 import { nameOf } from "./names"
 
@@ -66,18 +66,51 @@ export const citationOf = (edition: Edition, id: string): Citation => {
     return place ? { kind: 'entity', id, label: `on ${place}` } : { kind: 'unknown', label: id }
 }
 
+/**
+ * What a meaning comprehension of a selected item reads, by id: of a
+ * writing its transcription, of a patch the transcriptions of what is
+ * written on it, and of anything else the thing itself. A date written
+ * on the paper is read in its words, which `comprehendedOf` then shows
+ * with the place they stand at.
+ */
+export const readOf = (item: WithId): string[] => {
+    if (!isRollFeature(item)) return [item.id]
+
+    const texts = withBorneFeatures(item)
+        .flatMap(feature => feature.type === 'Writing' && feature.transcription ? [feature.transcription.id] : [])
+    return texts.length > 0 ? texts : [item.id]
+}
+
 /** What a meaning comprehension reads, as far as the edition holds it. */
 export interface Comprehended {
     /** The words read, where what is read is a text. */
     text?: string
     /** A picture of what is read, taken from the scan. */
     depiction?: string
+    /** How far the picture is turned, in degrees clockwise, to be looked at: see `turnOf`. */
+    turn?: number
     /** The feature the copy draws for what is read, by id, which a link brings into view. */
     drawnAs?: string
 }
 
 const isFeature = (entity: unknown): entity is NestedFeature =>
     typeof entity === 'object' && entity !== null && isRollFeature(entity)
+
+/** As the desk shows the roll, along it to the right: the scan is stored on its side, a quarter turn from that. */
+const asOnTheDesk = 270
+
+/**
+ * How far a picture cut from the scan is turned, in degrees clockwise,
+ * for what it shows to be looked at. A writing, or a patch that bears
+ * one, is turned until it reads upright: unturned it reads across the
+ * roll, upside down in the scan as it is stored, and its rotation turns
+ * it on from there. Anything else is shown as the desk shows it.
+ */
+export const turnOf = (features: readonly NestedFeature[]): number => {
+    const read = features.find(feature => feature.type === 'Writing' || feature.type === 'Patch')
+    const rotation = features.map(feature => 'rotation' in feature ? feature.rotation?.value : undefined).find(value => value !== undefined)
+    return read ? (((180 - Number(rotation ?? 0)) % 360) + 360) % 360 : asOnTheDesk
+}
 
 /**
  * What a meaning comprehension reads under the id: a text in its words,
@@ -96,9 +129,12 @@ export const comprehendedOf = (edition: Edition, id: string): Comprehended | und
     const bearers = path.map((_, depth) => getAt<unknown>(path.slice(0, path.length - depth), edition))
     const features = bearers.filter(isFeature)
 
+    const depiction = features.find(feature => feature.depiction)?.depiction
+
     return {
         text: isSymbol(entity) && entity.type === 'text' ? entity.text : undefined,
-        depiction: features.find(feature => feature.depiction)?.depiction,
+        depiction,
+        ...(depiction && { turn: turnOf(features) }),
         drawnAs: features.find(isPlaced)?.id
     }
 }

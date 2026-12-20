@@ -1,7 +1,7 @@
 import { Add, Delete, Edit } from "@mui/icons-material";
 import { Button, Stack } from "@mui/material";
 import { ToolButton } from "../desk/ToolButton";
-import { isEdit, isSymbol, Path } from "linked-rolls";
+import { isEdit, isRollFeature, isSymbol, Path } from "linked-rolls";
 import { ReactNode, useContext, useState } from "react";
 import { useSelection } from "../desk/SelectionContext";
 import { EditChoice, EditString } from "../fields/EditString";
@@ -10,6 +10,7 @@ import { EditionContext } from "../edition/EditionContext";
 import { Argumentation, BeliefAdoption, MeaningComprehension, certainties } from "linked-rolls";
 import { CertaintyMark } from "./CertaintyMark";
 import { BeliefAccount } from "./Reasons";
+import { readOf } from "../edition/reasons";
 
 interface ArguableProps {
     path: Path
@@ -75,7 +76,8 @@ export function Arguable({ asSVG, path, children }: ArguableProps) {
 
                     {!viewOnly && (
                         <Stack direction='column' spacing={1}>
-                            {selection.length > 0 && selection.every(el => isSymbol(el) || isEdit(el)) && (
+                            {/* What is selected on the desk is what the statement was read from: symbols, edits, or what a copy bears. */}
+                            {selection.length > 0 && selection.every(el => isSymbol(el) || isEdit(el) || isRollFeature(el)) && (
                                 <Button
                                     variant='contained'
                                     onClick={() => {
@@ -85,7 +87,7 @@ export function Arguable({ asSVG, path, children }: ArguableProps) {
                                                 name: '',
                                                 sameAs: []
                                             },
-                                            comprehends: selection.map(s => s.id)
+                                            comprehends: selection.flatMap(readOf)
                                         }
 
                                         addReason(comprehension)
