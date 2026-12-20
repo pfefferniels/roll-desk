@@ -5,7 +5,7 @@ import { emptyMetadata } from '../edition/EditionContext'
 import { fixtureEdition, hole, ids } from '../edition/editionFixture'
 import {
     adoption, amount, asSentence, changeRows, conflictRows, copyNames, defaultTyping, editRows, listed, marginLabel, meaningLabel,
-    deviationRows, optionsOf, parseAmount, proposedNames, readingRow, readingsApart, supportLabel, textRows, unpinnedRows
+    deviationRows, hasEditorsEdits, optionsOf, parseAmount, proposedNames, readingRow, readingsApart, supportLabel, textRows, unpinnedRows
 } from './filiation'
 
 /** A reading of a text: what it says and where it begins. */
@@ -247,6 +247,25 @@ describe('an adoption at the desk', () => {
         expect(adopted.creation.principles).toContain('https://welte225.org/rules#shared-addition')
         expect(adopted.creation.principles).toContain('https://welte225.org/rules#one-place')
         expect(adopted.creation.software).toEqual([expect.objectContaining({ name: 'linked-rolls' })])
+    })
+})
+
+describe('whether there are edits of the editor\'s to keep', () => {
+    it('is not so for copies alone, nor for the edits a proposal wrote', () => {
+        const edition = tradition()
+
+        expect(hasEditorsEdits(edition)).toBe(false)
+        expect(hasEditorsEdits(produce(edition, adoption(proposeStemma(edition), true)))).toBe(false)
+    })
+
+    it('is so once an edit was given a reason', () => {
+        const edition = produce(fixtureEdition(), draft => {
+            const b = draft.versions.find(version => version.id === ids.b)!
+            draft.motivations = [{ type: 'motivation', id: 'accent', note: 'The accent is taken back.' }]
+            b.edits![0]!.motivation = 'accent'
+        })
+
+        expect(hasEditorsEdits(edition)).toBe(true)
     })
 })
 

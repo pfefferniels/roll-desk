@@ -1,9 +1,17 @@
 import {
     adoptEdits, adoptionOf, adoptStemma, CollatedReading, Costs, defaultCosts, defaultMargin, defaultMovedWithin, defaultSameText, Edition,
-    EditionOp, editsOf, EditShape, FiliationOptions, mm, musicalChange, shapeOf, siglaOf, StemmaProposal, stemmaChanges, Support, TrackMeaning, Unpinned, versionIn
+    EditionOp, editsOf, EditShape, FiliationOptions, isCollationsOwn, mm, musicalChange, shapeOf, siglaOf, StemmaProposal, stemmaChanges, Support, TrackMeaning, Unpinned, versionIn
 } from "linked-rolls"
 import { copyLabel } from "../edition/names"
 import { noteNameOf, wordsOf } from "../version/laneMeaning"
+
+/**
+ * Whether the edition has edits of the editor's, which a proposal may
+ * keep: ones that say why they were made or are held under a belief,
+ * and not those a collation or an earlier proposal wrote.
+ */
+export const hasEditorsEdits = (edition: Edition): boolean =>
+    edition.versions.some(version => editsOf(version).some(edit => !isCollationsOwn(edit)))
 
 /** What the page asks the worker to propose a stemma for. */
 export type FiliationRequest = { edition: Edition, options: FiliationOptions }

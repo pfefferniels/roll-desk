@@ -1,4 +1,4 @@
-import { Box, Button, Checkbox, FormControlLabel, FormHelperText, Stack, TextField } from "@mui/material"
+import { Box, Button, Checkbox, FormControlLabel, Stack, TextField, Tooltip } from "@mui/material"
 import { AccountSection } from "../accounts/Account"
 import { OptionField, parseAmount, TypedOptions } from "./filiation"
 
@@ -17,9 +17,9 @@ const fields: { field: OptionField, label: string, help: string }[] = [
 interface FiliationFieldsProps {
     typed: TypedOptions
     onType: (field: OptionField, text: string) => void
-    /** Whether the edits the editor wrote hold their versions. */
+    /** Whether the edits the editor wrote hold their versions; not asked where `onPin` is left out, there being none. */
     pin: boolean
-    onPin: (pin: boolean) => void
+    onPin?: (pin: boolean) => void
     /** Whether the edits of each version are proposed with the stemma. */
     withEdits: boolean
     onWithEdits: (withEdits: boolean) => void
@@ -29,31 +29,29 @@ interface FiliationFieldsProps {
 }
 
 /**
- * What a proposal is computed with. The costs and distances start at the
+ * What a proposal is computed with. What the two choices mean is said
+ * where the pointer rests on them. The costs and distances start at the
  * values the edition of WM 225 is reproduced with, and fold away, since
  * they are seldom changed.
  */
 export const FiliationFields = ({ typed, onType, pin, onPin, withEdits, onWithEdits, onReset, disabled }: FiliationFieldsProps) => (
     <Stack spacing={1}>
-        <Box>
-            <FormControlLabel
-                control={<Checkbox checked={pin} disabled={disabled} onChange={event => onPin(event.target.checked)} />}
-                label='Keep the edits I wrote'
-            />
-            <FormHelperText sx={{ mt: 0 }}>
-                An edit you gave a reason holds its version to what it inserts and deletes, as far as the copies allow.
-            </FormHelperText>
-        </Box>
-
-        <Box>
-            <FormControlLabel
-                control={<Checkbox checked={withEdits} disabled={disabled} onChange={event => onWithEdits(event.target.checked)} />}
-                label='Propose the edits too'
-            />
-            <FormHelperText sx={{ mt: 0 }}>
-                What each version changes is grouped into edits, each a musical or a technical change as its shape says. The edits you gave a reason stay; what is left is to say why the musical ones were made.
-            </FormHelperText>
-        </Box>
+        <Stack direction='row' spacing={2} flexWrap='wrap' useFlexGap>
+            {onPin && (
+                <Tooltip title='An edit you gave a reason holds its version to what it inserts and deletes.' describeChild>
+                    <FormControlLabel
+                        control={<Checkbox checked={pin} disabled={disabled} onChange={event => onPin(event.target.checked)} />}
+                        label='Keep the edits I wrote'
+                    />
+                </Tooltip>
+            )}
+            <Tooltip title='What each version changes is grouped into edits, musical or technical.' describeChild>
+                <FormControlLabel
+                    control={<Checkbox checked={withEdits} disabled={disabled} onChange={event => onWithEdits(event.target.checked)} />}
+                    label='Propose the edits too'
+                />
+            </Tooltip>
+        </Stack>
 
         <AccountSection
             title='Costs and distances'

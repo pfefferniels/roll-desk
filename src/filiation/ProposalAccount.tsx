@@ -16,9 +16,8 @@ const ignore = () => { }
 const nothingSelected: [] = []
 
 /**
- * A selection of the dialog's own, so that pointing at a slice of a
- * stemma here marks the same motivation in the other, and does not
- * reach the desk behind the dialog.
+ * A selection of the dialog's own, so that pointing at a slice of the
+ * stemma here does not reach the desk behind the dialog.
  */
 const OwnSelection = ({ children }: { children: ReactNode }) => {
     const [pointed, setPointed] = useState<HeldMotivation>()
@@ -31,24 +30,20 @@ const OwnSelection = ({ children }: { children: ReactNode }) => {
 }
 
 interface StemmaOfProps {
-    title: string
     edition: Edition
     problems: readonly ConstraintProblem[]
 }
 
 /** The stemma of an edition, which need not be the desk's, drawn as the desk draws its own. */
-const StemmaOf = ({ title, edition, problems }: StemmaOfProps) => {
+const StemmaOf = ({ edition, problems }: StemmaOfProps) => {
     const context = useContext(EditionContext)
 
     return (
-        <Stack alignItems='center'>
-            <Typography variant='overline' color='text.secondary'>{title}</Typography>
-            <Box sx={{ border: '1px solid #e5e7eb', borderRadius: 1 }}>
-                <EditionContext.Provider value={{ ...context, edition, viewOnly: true }}>
-                    <Stemma currentVersionId={undefined} problems={problems} height={340} onClick={ignore} onHold={ignore} />
-                </EditionContext.Provider>
-            </Box>
-        </Stack>
+        <Box sx={{ border: '1px solid #e5e7eb', borderRadius: 1 }}>
+            <EditionContext.Provider value={{ ...context, edition, viewOnly: true }}>
+                <Stemma currentVersionId={undefined} problems={problems} height={340} onClick={ignore} onHold={ignore} />
+            </EditionContext.Provider>
+        </Box>
     )
 }
 
@@ -164,19 +159,19 @@ interface ProposalAccountProps {
 }
 
 /**
- * A proposed stemma set against the edition's own, both drawn side by
- * side. That is what a proposal is judged by at a glance, so the rest
- * waits under Details until it is asked for: what the stemma is and what
- * it costs, what adopting it changes version by version, how firmly the
- * copies decide it, and what it leaves unsettled.
+ * A proposed stemma, drawn as the edition would have it once adopted;
+ * the one it has stands on the desk behind. That is what a proposal is
+ * judged by at a glance, so the rest waits under Details until it is
+ * asked for: what the stemma is and what it costs, what adopting it
+ * changes version by version, how firmly the copies decide it, and what
+ * it leaves unsettled.
  */
 export const ProposalAccount = ({ edition, proposal, preview, withEdits }: ProposalAccountProps) => {
     const copyName = useMemo(() => copyNames(edition), [edition])
     const versionName = useMemo(() => proposedNames(proposal, edition, preview), [proposal, edition, preview])
     const rows = useMemo(() => changeRows(edition, preview), [edition, preview])
     const edits = useMemo(() => withEdits ? editRows(preview) : [], [preview, withEdits])
-    const problemsBefore = useMemo(() => constraintProblems(edition), [edition])
-    const problemsAfter = useMemo(() => constraintProblems(preview), [preview])
+    const problems = useMemo(() => constraintProblems(preview), [preview])
 
     const conflicts = conflictRows(proposal, copyName, versionName)
     const deviations = deviationRows(proposal, copyName, versionName)
@@ -189,9 +184,8 @@ export const ProposalAccount = ({ edition, proposal, preview, withEdits }: Propo
     return (
         <Stack spacing={2}>
             <OwnSelection>
-                <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} justifyContent='center' alignItems='center'>
-                    <StemmaOf title='As the edition stands' edition={edition} problems={problemsBefore} />
-                    <StemmaOf title='As proposed' edition={preview} problems={problemsAfter} />
+                <Stack alignItems='center'>
+                    <StemmaOf edition={preview} problems={problems} />
                 </Stack>
             </OwnSelection>
 
