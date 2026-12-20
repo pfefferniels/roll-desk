@@ -1,6 +1,6 @@
-import { Box, IconButton, Popover, Portal, Tooltip } from "@mui/material"
+import { Box, IconButton, Popover, PopoverActions, Portal, Tooltip } from "@mui/material"
 import { Certainty } from "linked-rolls"
-import { ReactNode, useContext, useState } from "react"
+import { ReactNode, useCallback, useContext, useRef, useState } from "react"
 import { OpenContext } from "../desk/OpenContext"
 import { CertaintyIcon } from "./CertaintyIcon"
 
@@ -29,6 +29,16 @@ export const CertaintyMark = ({ certainty, children, at }: CertaintyMarkProps) =
     const [anchorEl, setAnchorEl] = useState<Element | null>(null)
     const open = useContext(OpenContext)
 
+    // What is opened grows as reasons are given and their pictures arrive, and
+    // is put back within the window whenever it does.
+    const placing = useRef<PopoverActions>(null)
+    const keepInWindow = useCallback((content: HTMLElement | null) => {
+        if (!content) return
+        const observer = new ResizeObserver(() => placing.current?.updatePosition())
+        observer.observe(content)
+        return () => observer.disconnect()
+    }, [])
+
     // What a link in the reasons opens lies on the desk, which the popover covers.
     const follow = (id: string) => {
         setAnchorEl(null)
@@ -49,8 +59,9 @@ export const CertaintyMark = ({ certainty, children, at }: CertaintyMarkProps) =
             open={Boolean(anchorEl)}
             onClose={() => setAnchorEl(null)}
             anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
+            action={placing}
         >
-            <Box sx={{ p: 1.5, maxWidth: 420 }}>
+            <Box ref={keepInWindow} sx={{ p: 1.5, maxWidth: 420 }}>
                 <OpenContext.Provider value={follow}>
                     {children}
                 </OpenContext.Provider>
