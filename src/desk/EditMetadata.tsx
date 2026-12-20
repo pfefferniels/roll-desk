@@ -101,7 +101,7 @@ const EditMetadata = ({ job, onClose }: EditMetadataProps) => {
       </DialogTitle>
       <DialogContent>
         <Stack spacing={2} direction='row' sx={{ marginTop: '1rem' }}>
-          <Stack spacing={2} sx={{ minWidth: 300 }}>
+          <Stack spacing={2} sx={{ flex: 1, minWidth: 0 }}>
             <TextField
               label="Title"
               fullWidth
@@ -128,7 +128,7 @@ const EditMetadata = ({ job, onClose }: EditMetadataProps) => {
               onChange={(e) => setBaseURI(e.target.value)}
             />
           </Stack>
-          <Stack sx={{ minWidth: 200 }} spacing={2}>
+          <Stack sx={{ flex: 1, minWidth: 0 }} spacing={2}>
             <TextField
               label="Publisher Name"
               fullWidth
@@ -149,7 +149,8 @@ const EditMetadata = ({ job, onClose }: EditMetadataProps) => {
               onChange={setPublicationDate}
             />
           </Stack>
-          <Stack sx={{ minWidth: 200 }} spacing={2}>
+          {/* The date takes a way of stating it and a day, and the room to show both. */}
+          <Stack sx={{ flex: '0 0 21.5rem', minWidth: 0 }} spacing={2}>
             <TextField
               label="Catalogue Number"
               fullWidth
@@ -157,7 +158,8 @@ const EditMetadata = ({ job, onClose }: EditMetadataProps) => {
               onChange={(e) => setCatalogueNumber(e.target.value)}
             />
             <DateStatementField
-              label="Roll Date"
+              label="Recording Date"
+              fullWidth
               value={recordingDate}
               onChange={date => date && setRecordingDate(date)}
             />
