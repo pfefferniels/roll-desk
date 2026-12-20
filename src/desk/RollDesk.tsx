@@ -2,7 +2,7 @@
 
 import { AppBar, Badge, Box, Button, IconButton, Paper, Slider, Stack, Tab, Tabs, Toolbar, Tooltip, Typography, useMediaQuery, useTheme } from "@mui/material"
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react"
-import { HorizontalSpan, VerticalSpan, barOf, carriageProblems, constraintProblems, milliseconds, Millimeters, mm, scale, trackerBarOf, isCommand, welteT100, symbolIn, symbolsIn, TrackRole } from 'linked-rolls'
+import { HorizontalSpan, VerticalSpan, barOf, carriageProblems, constraintProblems, max, milliseconds, Millimeters, mm, px, scale, trackerBarOf, isCommand, welteT100, symbolIn, symbolsIn, TrackRole } from 'linked-rolls'
 import { useLocation, useNavigate } from "react-router-dom"
 import { onsetToMiddleOf, spotlight, spotlightWhenDrawn } from "./spotlight"
 import { deskPath, entityOfPath, idNamed, idOfMark, linkTarget, LinkTarget, titlePath } from "../edition/addresses"
@@ -36,7 +36,7 @@ import { CopyFacsimileMenu, FacsimileSelection } from "../copy/CopyFacsimileMenu
 import { PinchZoomProvider } from "../canvas/usePinchZoom"
 import { useLiveZoom } from "../canvas/useLiveZoom"
 import { usePinchGesture } from "../canvas/usePinchGesture"
-import { rollLength } from "../canvas/rollLength"
+import { rollLength, scanEnd } from "../canvas/rollLength"
 import { blendAt, workingPosition } from "../facsimile/facsimileBlend"
 import { keyZoomFactor, zoomRange } from "../canvas/zoom"
 import { Welcome } from "./Welcome"
@@ -177,7 +177,6 @@ export const Desk = ({ show }: DeskProps) => {
     } = useLiveZoom(initialStretch, zoomRange)
     usePinchGesture(viewport, { onPinch: scrubBy, onEnd: settle })
 
-    const length = useMemo(() => edition ? rollLength(edition) : mm(0), [edition])
     const compass = useMemo(() => edition ? compassOf(edition) : undefined, [edition])
     const problems = useMemo(() => edition ? constraintProblems(edition) : [], [edition])
     const carriage = useMemo(() => edition ? carriageProblems(edition) : [], [edition])
@@ -253,7 +252,15 @@ export const Desk = ({ show }: DeskProps) => {
     const currentVersion = edition?.versions.find(v => v.id === currentVersionId)
     const currentCopy = edition?.copies.find(c => c.id === currentCopyId)
     // A copy whose scan cannot be had is shown as transcribed, with nothing to blend.
-    const scanShown = useImageService(currentCopy?.scan, true) !== undefined
+    const copyScan = useImageService(currentCopy?.scan, true)
+    const scanShown = copyScan !== undefined
+
+    // The scan of the copy open is shown to its end, which lies past the last perforation.
+    const length = useMemo(() => {
+        if (!edition) return mm(0)
+        const measured = rollLength(edition)
+        return currentCopy && copyScan ? max(measured, scanEnd(currentCopy, px(copyScan.height))) : measured
+    }, [edition, currentCopy, copyScan])
 
     // The desk draws whatever is open by the bar it was read with.
     const deskBar = (currentVersion

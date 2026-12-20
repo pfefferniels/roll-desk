@@ -1,4 +1,5 @@
-import { Edition, featuresOf, max, Millimeters, mm } from "linked-rolls"
+import { Edition, featuresOf, max, Millimeters, mm, Pixels, RollCopy, toAxis } from "linked-rolls"
+import { onPaper } from "../facsimile/scanResolution"
 
 /**
  * An edition whose copies carry no measurements yet still needs a canvas
@@ -18,3 +19,12 @@ export const rollLength = (edition: Edition): Millimeters => {
 
     return max(measured, shortestUsefulRoll)
 }
+
+/**
+ * How far a copy's scan runs on the edition's axis, given the rows it
+ * has along the roll. The paper goes on past the last perforation, and
+ * what is written there, the date the copy was punched on above all,
+ * lies where no feature has been measured yet.
+ */
+export const scanEnd = (copy: RollCopy, rows: Pixels): Millimeters =>
+    toAxis(copy.measurements.alignment)(onPaper(rows, copy))
