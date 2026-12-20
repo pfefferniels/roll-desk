@@ -133,7 +133,7 @@ export const SelectionPanel = ({ selection, onClear, copy, children, cite }: Sel
             </Stack>
 
             <Stack spacing={0.75} divider={<Divider flexItem />}>
-                {band && <Item account={describeBand(band)} untitled={features.length === 0 && others.length === 0} />}
+                {band && <Item account={describeBand(band, copy)} untitled={features.length === 0 && others.length === 0} />}
                 {copy && shown.map(feature => (
                     <Item
                         key={feature.id}

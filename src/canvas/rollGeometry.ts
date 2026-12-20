@@ -81,6 +81,12 @@ export interface RollGeometry {
     /** The band covered by a whole block of the tracker bar. */
     areaBand: (area: TrackArea) => Band
 
+    /**
+     * The tracks a block is drawn with: its own, and at either edge of
+     * the bar the lanes of margin beside them, see `marginLanes`.
+     */
+    drawnTracks: (area: TrackArea) => Required<Pick<VerticalSpan, 'from' | 'to'>>
+
     roleOf: (position: Track) => TrackRole | undefined
 
     /** The blocks as they are drawn, the keyboard cut to the compass where one is given. */
@@ -111,6 +117,16 @@ export const atLeastVisible = (box: Box): Box => ({
     width: max(box.width, visible),
     height: max(box.height, visible)
 })
+
+/**
+ * How many lanes of margin are drawn beyond the bar at either edge. The
+ * paper is wider than the bar reads, by a lane or two on each side, and
+ * what stands there, the day a copy was punched on above all, lies on no
+ * track. It is placed in tracks all the same, counted on beyond the
+ * bar's last and back from its first, so that a mark can be drawn where
+ * the writing is.
+ */
+export const marginLanes = 2
 
 /** One block of the bar, once it is known where it starts and how tall it is. */
 interface Block {
@@ -150,34 +166,55 @@ export const rollGeometry = (
     const blockOf = (position: Track) =>
         tops.find(({ area }) => position >= area.from && position <= area.to)
 
+    // The outermost tracks of the bar, and the blocks that reach them: beyond these lies the margin.
+    const highest = Math.max(...bar.areas.map(area => area.to))
+    const lowest = Math.min(...bar.areas.map(area => area.from))
+    const treble = tops.find(({ area }) => area.to === highest)
+    const bass = tops.find(({ area }) => area.from === lowest)
+
     /**
-     * A track the bar does not read is drawn at the top rather than
-     * left out, so a miscalibrated copy shows itself instead of
-     * disappearing. `unreadTracks` names the offending tracks. So is
-     * a key beyond the compass, which a compass taken from the piece
-     * leaves none of.
+     * A track beyond the bar lies in the margin, as many lanes out from
+     * the block at that edge as it is counted beyond it. A key beyond
+     * the compass, which a compass taken from the piece leaves none of,
+     * is drawn at the top rather than left out.
      */
     const trackToY = (position: Track) => {
+        if (treble && position > highest) return subtract(treble.top, scale(treble.laneHeight, position - highest))
+        if (bass && position < lowest) return add(add(bass.top, bass.span), scale(bass.laneHeight, lowest - position - 1))
+
         const block = blockOf(position)
         if (!block) return svg(0)
         return add(block.top, scale(block.laneHeight, block.area.to - position))
     }
 
     const laneHeight = (position: Track) => {
+        if (treble && position > highest) return treble.laneHeight
+        if (bass && position < lowest) return bass.laneHeight
+
         const role = bar.roleOf(position)
         return role ? lanes[role] : lanes.note
     }
 
-    const yToTrack = (y: Svg): Track | 'gap' => {
-        const block = tops.find(({ top, span }) => y >= top && y < add(top, span))
-        if (!block) return 'gap'
-        return track(block.area.to - Math.floor(subtract(y, block.top) / block.laneHeight))
-    }
+    const drawnTracks = (area: TrackArea) => ({
+        from: track(area.from === lowest ? area.from - marginLanes : area.from),
+        to: track(area.to === highest ? area.to + marginLanes : area.to)
+    })
 
     const areaBand = (area: TrackArea): Band => {
         const block = blockOf(area.from)
         if (!block) return { y: svg(0), height: svg(0) }
         return { y: block.top, height: block.span }
+    }
+
+    const yToTrack = (y: Svg): Track | 'gap' => {
+        for (const { area, top, span, laneHeight: lane } of tops) {
+            const drawn = drawnTracks(area)
+            const from = subtract(top, scale(lane, drawn.to - area.to))
+            const to = add(add(top, span), scale(lane, area.from - drawn.from))
+            if (y < from || y >= to) continue
+            return track(drawn.to - Math.floor(subtract(y, from) / lane))
+        }
+        return 'gap'
     }
 
     const bandOf = ({ from, to }: Pick<VerticalSpan, 'from' | 'to'>): Band => {
@@ -196,6 +233,7 @@ export const rollGeometry = (
         yToTrack,
         bandOf,
         areaBand,
+        drawnTracks,
         roleOf: (position: Track) => bar.roleOf(position),
         areas,
         bar
@@ -232,8 +270,12 @@ export const stretchedAcross = (
     geometry: RollGeometry,
     stretchOf: (area: TrackArea) => Stretch | undefined
 ): RollGeometry => {
+    // A track in the margin is moved with the block it lies beside.
     const blockOf = (position: Track) =>
-        geometry.areas.find(area => position >= area.from && position <= area.to)
+        geometry.areas.find(area => {
+            const drawn = geometry.drawnTracks(area)
+            return position >= drawn.from && position <= drawn.to
+        })
 
     const stretchAt = (position: Track): Stretch => {
         const area = blockOf(position)
@@ -249,16 +291,6 @@ export const stretchedAcross = (
     const laneHeight = (position: Track) =>
         scale(geometry.laneHeight(position), stretchAt(position).factor)
 
-    const yToTrack = (y: Svg): Track | 'gap' => {
-        for (const area of geometry.areas) {
-            const band = areaBand(area)
-            if (y < band.y || y >= add(band.y, band.height)) continue
-            const below = Math.floor(subtract(y, band.y) / laneHeight(area.from))
-            return track(Math.max(area.from, area.to - below))
-        }
-        return 'gap'
-    }
-
     const bandOf = (span: Pick<VerticalSpan, 'from' | 'to'>): Band => {
         const { from, to = from } = span
         const [lower, upper] = from <= to ? [from, to] : [to, from]
@@ -266,6 +298,17 @@ export const stretchedAcross = (
         const top = stretch(stretchAt(upper), band.y)
         const bottom = stretch(stretchAt(lower), add(band.y, band.height))
         return { y: top, height: subtract(bottom, top) }
+    }
+
+    const yToTrack = (y: Svg): Track | 'gap' => {
+        for (const area of geometry.areas) {
+            const drawn = geometry.drawnTracks(area)
+            const band = bandOf(drawn)
+            if (y < band.y || y >= add(band.y, band.height)) continue
+            const below = Math.floor(subtract(y, band.y) / laneHeight(area.from))
+            return track(Math.max(drawn.from, drawn.to - below))
+        }
+        return 'gap'
     }
 
     return {

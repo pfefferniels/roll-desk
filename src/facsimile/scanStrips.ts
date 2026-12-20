@@ -20,7 +20,7 @@ import type { ImageService } from "./IIIF"
 export interface ScanStrip {
     area: TrackArea
 
-    /** The columns of the scan the block reads. */
+    /** The columns of the scan the block is drawn with: those it reads, and at either edge of the bar the margin's lanes. */
     columns: ScanColumns
 
     /** The columns its tiles are taken from: at either edge the paper outside the bar as well. */
@@ -48,7 +48,7 @@ export interface ScanLayout {
     strips: ScanStrip[]
 }
 
-type Drawing = Pick<RollGeometry, 'areas' | 'areaBand' | 'height'> & {
+type Drawing = Pick<RollGeometry, 'areas' | 'bandOf' | 'drawnTracks' | 'height'> & {
     translateX: (x: Millimeters) => Svg
     rollLength: Millimeters
 }
@@ -86,8 +86,10 @@ export const scanLayoutOf = (
     const last = drawing.areas.length - 1
 
     const strips = drawing.areas.map((area, index): ScanStrip => {
-        const columns = columnsOf(area.from, area.to, calibration)
-        const band = drawing.areaBand(area)
+        // At either edge of the bar the strip takes the lanes of margin with it, where the paper runs on.
+        const drawn = drawing.drawnTracks(area)
+        const columns = columnsOf(drawn.from, drawn.to, calibration)
+        const band = drawing.bandOf(drawn)
         const inLanes = scanInBand(alongRoll, columns, band)
         const placement = betweenPlacements(whole, inLanes, layout)
         const source = {

@@ -12,7 +12,7 @@ import { Cite } from "./Cite"
 import { SelectionPanel } from "./SelectionPanel"
 import { About } from "./About"
 import { Svg, svg, svgPerMm } from "../canvas/units"
-import { LaneHeights, lanesOf } from "../canvas/rollGeometry"
+import { LaneHeights, lanesOf, marginLanes } from "../canvas/rollGeometry"
 import { announcePlayback } from "../playback/usePlaybackMark"
 import { emulationOf, EmulationOptions } from '../playback/reproducingSystems'
 import { AccountTree, Add, ChevronLeft, ChevronRight, Download, Home, PlayArrow, Redo, Save, Settings, Stop, Undo } from "@mui/icons-material"
@@ -127,10 +127,20 @@ const versionLayout = {
 
 const versionLanes = lanesOf(svg(3), svg(10))
 
-/** How the bar is laid out for a copy, whose lanes are read against its scan. */
+const copyLanes = lanesOf(svg(3), svg(10))
+
+/**
+ * How the bar is laid out for a copy, whose lanes are read against its
+ * scan: with room beyond the bar for the margin of the paper at either
+ * edge, where a copy is dated and numbered.
+ */
 const copyLayout = {
-    lanes: lanesOf(svg(3), svg(10)),
-    spacing: svg(60)
+    lanes: copyLanes,
+    spacing: svg(60),
+    room: {
+        above: scale(copyLanes['treble-expression'], marginLanes),
+        below: scale(copyLanes['bass-expression'], marginLanes)
+    }
 }
 
 export type EventDimension = {

@@ -177,6 +177,21 @@ describe('layers', () => {
 describe('describing', () => {
     it('says what tracks and stretch an area covers', () => {
         expect(trackWords({ unit: 'track', from: track(57), to: track(39) })).toBe('tracks 39–57')
+    })
+
+    it('says the margin where an area lies beyond the bar', () => {
+        const across = (from: number, to: number) => ({ unit: 'track' as const, from: track(from), to: track(to) })
+        expect(trackWords(across(101, 102), 100)).toBe('treble margin')
+        expect(trackWords(across(99, 102), 100)).toBe('tracks 99–100 + treble margin')
+        expect(trackWords(across(100, 101), 100)).toBe('track 100 + treble margin')
+        expect(trackWords(across(-1, 0), 100)).toBe('bass margin')
+        expect(trackWords(across(0, 3), 100)).toBe('bass margin + tracks 1–3')
+        expect(trackWords(across(0, 101), 100)).toBe('bass margin + tracks 1–100 + treble margin')
+        // What the bar counts is not known without it.
+        expect(trackWords(across(99, 102))).toBe('tracks 99–102')
+    })
+
+    it('says what an area is', () => {
         expect(describeBand(band(100, 140, 50))).toEqual({ title: 'Area', lines: ['track 50 · 100.0–140.0 mm (40.0)'] })
     })
 

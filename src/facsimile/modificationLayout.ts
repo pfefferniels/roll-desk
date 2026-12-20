@@ -61,23 +61,29 @@ export interface TagRequest {
 const overlap = (a: Box, b: Box): boolean =>
     a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
 
-/** The heights a tag may take, nearest the one it prefers first: rising row by row to the top of the drawing, then sinking. */
-function* heightsFrom(preferred: number, step: number) {
-    const start = Math.max(0, preferred)
-    for (let y = start; y >= 0; y -= step) yield y
+/** The heights a tag may take, nearest the one it prefers first: rising row by row to the top it may reach, then sinking. */
+function* heightsFrom(preferred: number, step: number, top: number) {
+    const start = Math.max(top, preferred)
+    for (let y = start; y >= top; y -= step) yield y
     for (let y = start + step; ; y += step) yield y
 }
 
 /**
  * Where each tag goes: just above the top left corner of what it names,
  * or, where an earlier tag stands there already, as many rows higher as
- * it takes to stand free of it. A tag never rises above the top of the
- * drawing; where there is no room up there it goes down instead.
+ * it takes to stand free of it. A tag never rises above `top`, the top
+ * of the drawing unless the view leaves room beyond it; where there is
+ * no room up there it goes down instead.
  * Tags are placed from the start of the roll, so that the first keeps
  * its place, and come back in the order they were asked for, each with
  * the box it was given.
  */
-export const placeTags = <T extends TagRequest>(requests: readonly T[], height: Svg, gap: Svg): (T & { tag: Box })[] => {
+export const placeTags = <T extends TagRequest>(
+    requests: readonly T[],
+    height: Svg,
+    gap: Svg,
+    top: Svg = svg(0)
+): (T & { tag: Box })[] => {
     const step = add(height, gap)
     const placed = new Map<number, Box>()
 
@@ -88,7 +94,7 @@ export const placeTags = <T extends TagRequest>(requests: readonly T[], height: 
             const at = (y: number): Box => ({ x: anchor.x, y: svg(y), width, height })
             const taken = [...placed.values()]
 
-            for (const y of heightsFrom(subtract(subtract(anchor.y, height), gap), step)) {
+            for (const y of heightsFrom(subtract(subtract(anchor.y, height), gap), step, top)) {
                 const box = at(y)
                 if (taken.some(other => overlap(box, other))) continue
                 placed.set(index, box)

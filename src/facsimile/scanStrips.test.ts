@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { mm, Pixels, px, RollCopy, subtract, track, welteT100 } from 'linked-rolls'
 import { drawnAt, reachOf, svg, svgPerMm, svgPerScanPixel } from '../canvas/units'
-import { lanesOf, rollGeometry } from '../canvas/rollGeometry'
+import { lanesOf, marginLanes, rollGeometry } from '../canvas/rollGeometry'
 import { betweenPlacements, scanInBand, ScanPlacement, wholeScan } from './scanPlacement'
 import { scanLayoutOf, stretchOf } from './scanStrips'
 
@@ -82,12 +82,20 @@ describe('cutting a scan into strips', () => {
         })
     })
 
-    it('shows each strip in the band of its block once cut into the lanes', () => {
+    it('shows each strip in the band of its block once cut into the lanes, the margin with the blocks at the edges', () => {
         const laid = scanLayoutOf(copy, service, drawing, 1)
         laid?.strips.forEach(strip => {
-            const band = geometry.areaBand(strip.area)
+            const band = geometry.bandOf(geometry.drawnTracks(strip.area))
             expect(strip.clip.y).toBeCloseTo(band.y, 9)
             expect(strip.clip.height).toBeCloseTo(band.height, 9)
         })
+
+        const keyboard = laid?.strips.find(strip => strip.area.role === 'note')
+        const treble = laid?.strips.find(strip => strip.area.role === 'treble-expression')
+        if (!keyboard || !treble) throw new Error('the bar has a keyboard and a treble block')
+        expect(keyboard.clip.height).toBeCloseTo(geometry.areaBand(keyboard.area).height, 9)
+        expect(treble.clip.height).toBeCloseTo(geometry.areaBand(treble.area).height + marginLanes * 10, 9)
+        // The margin is drawn at the scale of the lanes beside it.
+        expect(treble.inLanes.perColumn).toBeCloseTo(10 / 37.5, 9)
     })
 })

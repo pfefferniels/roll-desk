@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { atLeastVisible, evenGeometry, lanesOf, RollGeometry, rollGeometry, stretchedAcross } from './rollGeometry'
+import { atLeastVisible, evenGeometry, lanesOf, marginLanes, RollGeometry, rollGeometry, stretchedAcross } from './rollGeometry'
 import { add, scale, subtract, track, TrackerBar, welteLicensee, welteT100, welteT98 } from 'linked-rolls'
 import { svg } from './units'
 
@@ -53,8 +53,39 @@ describe('roll geometry', () => {
         expect(geometry.yToTrack(subtract(geometry.trackToY(track(90)), scale(spacing, 0.5)))).toEqual('gap')
         // below the lowest note, above the highest bass valve
         expect(geometry.yToTrack(add(add(geometry.trackToY(track(11)), lanes.note), scale(spacing, 0.5)))).toEqual('gap')
-        expect(geometry.yToTrack(svg(-1))).toEqual('gap')
-        expect(geometry.yToTrack(add(geometry.height, svg(1)))).toEqual('gap')
+        // beyond the lanes of margin at either edge
+        const margin = scale(lanes['treble-expression'], marginLanes)
+        expect(geometry.yToTrack(subtract(svg(-1), margin))).toEqual('gap')
+        expect(geometry.yToTrack(add(add(geometry.height, margin), svg(1)))).toEqual('gap')
+    })
+
+    it('counts the lanes of margin on beyond the bar at either edge', () => {
+        const lane = lanes['treble-expression']
+        const last = welteT100.trackCount
+
+        expect(geometry.trackToY(track(last + 1))).toEqual(-1 * lane)
+        expect(geometry.trackToY(track(last + 2))).toEqual(-2 * lane)
+        expect(geometry.trackToY(track(0))).toEqual(geometry.height)
+        expect(geometry.trackToY(track(-1))).toEqual(geometry.height + lane)
+        expect(geometry.laneHeight(track(last + 1))).toEqual(lane)
+        expect(geometry.laneHeight(track(0))).toEqual(lane)
+
+        expect(geometry.yToTrack(svg(-1))).toEqual(last + 1)
+        expect(geometry.yToTrack(svg(-1 * lane - 1))).toEqual(last + 2)
+        expect(geometry.yToTrack(add(geometry.height, svg(1)))).toEqual(0)
+        expect(geometry.yToTrack(add(geometry.height, svg(lane + 1)))).toEqual(-1)
+
+        // A band may run from the bar into the margin.
+        expect(geometry.bandOf({ from: track(last), to: track(last + 2) })).toEqual({ y: -2 * lane, height: 3 * lane })
+    })
+
+    it('draws the blocks at the edges of the bar with the margin beside them', () => {
+        const [bass, keyboard, treble] = geometry.areas
+        if (!bass || !keyboard || !treble) throw new Error('the bar has three blocks')
+
+        expect(geometry.drawnTracks(bass)).toEqual({ from: 1 - marginLanes, to: bass.to })
+        expect(geometry.drawnTracks(keyboard)).toEqual({ from: keyboard.from, to: keyboard.to })
+        expect(geometry.drawnTracks(treble)).toEqual({ from: treble.from, to: welteT100.trackCount + marginLanes })
     })
 
     it('spans a band across a run of tracks', () => {
@@ -213,6 +244,18 @@ describe('stretching the blocks across the roll', () => {
         expect(band.y).toBeCloseTo(halved.trackToY(treble.to), 9)
         expect(band.y + band.height)
             .toBeCloseTo(halved.trackToY(bass.from) + halved.laneHeight(bass.from), 9)
+    })
+
+    it('moves the margin with the block it lies beside', () => {
+        const lifted = stretchedAcross(geometry, area =>
+            area.role === 'treble-expression' ? { factor: 2, offset: svg(-30) } : undefined)
+        const beyond = track(welteT100.trackCount + 1)
+
+        expect(lifted.trackToY(beyond)).toBeCloseTo(2 * geometry.trackToY(beyond) - 30, 9)
+        expect(lifted.yToTrack(svg(lifted.trackToY(beyond) + 1))).toEqual(beyond)
+        // The margin at the other edge stays with its own block.
+        expect(lifted.trackToY(track(0))).toEqual(geometry.trackToY(track(0)))
+        expect(lifted.yToTrack(add(geometry.height, svg(1)))).toEqual(0)
     })
 
     it('stretches the band of a whole block with its lanes', () => {

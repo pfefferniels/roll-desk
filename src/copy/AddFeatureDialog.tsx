@@ -62,7 +62,7 @@ export const AddFeatureDialog = ({ copy, band, open, onClose }: AddFeatureDialog
     const { edition, apply } = useContext(EditionContext)
     const { setSelection } = useSelection()
 
-    // How far the scan runs across the roll, so that a band at the edge takes the margin with it.
+    // How far the scan runs across the roll, so that a band in the margin is cut off where the scan ends.
     const service = useImageService(copy.scan, open)
     const scan = service && { columns: service.width }
     const depiction = selectionAsIIIFLink(band, copy, scan)
@@ -109,7 +109,7 @@ export const AddFeatureDialog = ({ copy, band, open, onClose }: AddFeatureDialog
                             <ScanPreview scan={copy.scan} region={region} />
                         )}
                         <Stack direction='row' spacing={2} alignItems='baseline' flexWrap='wrap'>
-                            <Typography variant='body2'>{trackWords(band.vertical)}</Typography>
+                            <Typography variant='body2'>{trackWords(band.vertical, barOf(copy).trackCount)}</Typography>
                             <Typography variant='body2'>{spanWords(band.horizontal)}</Typography>
                             {read.length > 0 && (
                                 <Typography variant='body2' fontWeight='bold'>

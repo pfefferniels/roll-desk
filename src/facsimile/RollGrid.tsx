@@ -4,9 +4,9 @@ import { v4 } from 'uuid';
 import { EventDimension } from '../desk/RollDesk.tsx';
 import { isBand, RollPlace } from '../copy/picking.ts';
 import { addsToSelection } from '../canvas/pointer.ts';
-import { barOf, columnsOf, fromAxis, Millimeters, RollCopy, Track, track, WithId } from 'linked-rolls';
+import { columnsOf, fromAxis, Millimeters, RollCopy, Track, track, WithId } from 'linked-rolls';
 import { rollPointAt } from '../canvas/pointer.ts';
-import { boxOf } from '../canvas/rollGeometry.ts';
+import { boxOf, marginLanes } from '../canvas/rollGeometry.ts';
 import { Drag, useDrag } from '../canvas/useDrag.ts';
 import { drawableCalibrationOf } from './scanCalibration';
 import { inScan } from './scanResolution.ts';
@@ -59,7 +59,7 @@ export const RollGrid = ({
     surface,
 }: RollGridProps) => {
     const geometry = usePinchZoom();
-    const { zoom, yToTrack, trackToY, height } = geometry;
+    const { zoom, yToTrack, trackToY } = geometry;
 
     const gridRef = useRef<SVGGElement>(null);
     const { selection } = useSelection(isBand);
@@ -94,8 +94,13 @@ export const RollGrid = ({
     const [selected] = selection;
     const band = drag && !isClick(drag) ? selectionOf(drag) : selected;
 
+    // The lanes of the bar, and beyond them at either edge those of the margin.
+    const { trackCount } = geometry.bar
+    const outermost = { from: track(1 - marginLanes), to: track(trackCount + marginLanes) }
+    const paper = geometry.bandOf(outermost)
+
     const lines = Array
-        .from({ length: geometry.bar.trackCount }, (_, i) => track(i + 1))
+        .from({ length: trackCount + 2 * marginLanes }, (_, i) => track(outermost.from + i))
         .map(position => (
             <line
                 key={`gridLine_${position}`}
@@ -114,8 +119,8 @@ export const RollGrid = ({
                 fill="white"
                 fillOpacity={0.1}
                 x={0}
-                y={0}
-                height={height}
+                y={paper.y}
+                height={paper.height}
                 width={width}
             />
             {lines}
@@ -155,10 +160,9 @@ export interface ScanColumns {
 
 /**
  * The part of the scan an area of the roll lies on, where the copy's
- * calibration knows it. An area that reaches an outermost track takes
- * the margin beside it as well, as far as the scan is known to run: what
- * stands at the edge of the paper, the day a copy was punched on above
- * all, lies on no track and is marked with the nearest.
+ * calibration knows it. An area may reach into the margin, where it is
+ * counted in tracks beyond the bar's (see `marginLanes`); it is cut off
+ * where the scan ends, as far as the scan is known to run.
  */
 export const scanRegionOf = (selection: EventDimension, copy: RollCopy, scan?: ScanColumns): ScanRegion | undefined => {
     const calibration = drawableCalibrationOf(copy)
@@ -174,11 +178,8 @@ export const scanRegionOf = (selection: EventDimension, copy: RollCopy, scan?: S
     const to = selection.vertical.to ?? from
     const columns = columnsOf(from, to, calibration)
 
-    const first = Math.floor(columns.from)
-    const bass = scan && Math.min(from, to) <= 1 ? 0 : first
-    const treble = scan && Math.max(from, to) >= barOf(copy).trackCount
-        ? scan.columns
-        : first + Math.floor(columns.width)
+    const bass = Math.max(0, Math.floor(columns.from))
+    const treble = Math.min(scan?.columns ?? Infinity, Math.floor(columns.from) + Math.floor(columns.width))
 
     return {
         x: bass,

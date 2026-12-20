@@ -77,6 +77,15 @@ describe('where the tags go', () => {
 
         expect(tags.map(({ tag }) => tag.y)).toEqual([0, 18])
     })
+
+    it('rises above the drawing as far as the view leaves room', () => {
+        const tags = placeTags([
+            { anchor: { x: svg(0), y: svg(-20) }, width: svg(60) },
+            { anchor: { x: svg(10), y: svg(-20) }, width: svg(60) }
+        ], height, gap, svg(-40))
+
+        expect(tags.map(({ tag }) => tag.y)).toEqual([-38, -20])
+    })
 })
 
 describe('what an act is said to be', () => {

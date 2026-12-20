@@ -82,20 +82,26 @@ describe('the crop a selection is taken as', () => {
         expect(selectionAsIIIFLink(span, aligned)).toBe('roll/2112,236,200,354/full/0/default.jpg')
     })
 
-    it('takes the margin with a band that reaches the outermost track, where the scan is known', () => {
+    it('follows a band into the margin, as far as the scan is known to run', () => {
         const scan = { columns: 4096 }
         const copy = copyScannedAt()
-        const treble: EventDimension = { ...span, vertical: { from: track(91), to: track(100), unit: 'track' } }
-        const bass: EventDimension = { ...span, vertical: { from: track(1), to: track(4), unit: 'track' } }
         const end = (region: ScanRegion | undefined) => region && region.x + region.width
+        const across = (from: number, to: number): EventDimension =>
+            ({ ...span, vertical: { from: track(from), to: track(to), unit: 'track' } })
 
-        expect(scanRegionOf(treble, copy, scan)?.x).toBe(scanRegionOf(treble, copy)?.x)
-        expect(end(scanRegionOf(treble, copy, scan))).toBe(4096)
+        // A lane of margin is as wide as a track, and lies where the tracks would run on.
+        const first = scanRegionOf(across(1, 1), copy, scan)
+        const beyond = scanRegionOf(across(0, 0), copy, scan)
+        expect(end(beyond)).toBe(first?.x)
+        expect(beyond?.width).toBe(first?.width)
 
-        expect(scanRegionOf(bass, copy, scan)?.x).toBe(0)
-        expect(end(scanRegionOf(bass, copy, scan))).toBe(end(scanRegionOf(bass, copy)))
+        // Counted far beyond the paper, an area is cut off where the scan ends.
+        expect(end(scanRegionOf(across(80, 400), copy, scan))).toBe(4096)
+        expect(scanRegionOf(across(-400, 1), copy, scan)?.x).toBe(0)
+        expect(scanRegionOf(across(-400, 1), copy)?.x).toBe(0)
 
-        // A band between the edges is cropped to its tracks, whatever is known of the scan.
+        // A band on the scan is cropped to its tracks, whatever is known of the scan.
+        expect(scanRegionOf(across(1, 10), copy, scan)).toEqual(scanRegionOf(across(1, 10), copy))
         expect(scanRegionOf(span, copy, scan)).toEqual(scanRegionOf(span, copy))
     })
 

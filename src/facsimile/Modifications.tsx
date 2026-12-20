@@ -76,7 +76,8 @@ const useActLayouts = (modifications: readonly Modification[]): ActLayout[] => {
         return placeTags(
             drawn.map(act => ({ ...act, width: svg((act.label.length + (act.authorised ? 2 : 0)) * tagCharacter + tagPadding) })),
             tagHeight,
-            tagGap
+            tagGap,
+            svg(-(translation.room.above + outlinePadding + tagHeight + tagGap))
         )
     }, [modifications, translation])
 }

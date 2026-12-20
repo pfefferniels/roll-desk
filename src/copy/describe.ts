@@ -18,10 +18,22 @@ const millimetres = (value: number) => value.toFixed(1)
 export const spanWords = ({ from, to }: { from: number, to: number }): string =>
     `${millimetres(from)}–${millimetres(to)} mm (${millimetres(to - from)})`
 
-/** The tracks a span lies across: "track 47", "tracks 39–57". */
-export const trackWords = (vertical: EventDimension['vertical']): string => {
+/**
+ * The tracks a span lies across: "track 47", "tracks 39–57". Beyond the
+ * bar's tracks lies the margin of the paper, which is said rather than
+ * counted: "treble margin", "tracks 99–100 + treble margin". Where the
+ * bar's count is not given, only the bass margin can be told.
+ */
+export const trackWords = (vertical: EventDimension['vertical'], trackCount = Infinity): string => {
     const [lowest, highest] = tracksOf(vertical)
-    return lowest === highest ? `track ${lowest}` : `tracks ${lowest}–${highest}`
+    const from = Math.max(lowest, 1)
+    const to = Math.min(highest, trackCount)
+
+    return [
+        lowest < 1 ? 'bass margin' : undefined,
+        from > to ? undefined : from === to ? `track ${from}` : `tracks ${from}–${to}`,
+        highest > trackCount ? 'treble margin' : undefined
+    ].filter(Boolean).join(' + ')
 }
 
 /** What the bar reads on a track, as a command: "Note C4", "Crescendo on (bass)". */
@@ -55,7 +67,7 @@ const madeWith = (feature: FeatureOrPatch): string => {
  * acts leave a chain other than it was punched.
  */
 export const describeFeature = (edition: Edition, copy: RollCopy, feature: FeatureOrPatch): ItemAccount => {
-    const place = `${trackWords(feature.vertical)} · ${spanWords(feature.horizontal)}`
+    const place = `${trackWords(feature.vertical, barOf(copy).trackCount)} · ${spanWords(feature.horizontal)}`
     const condition = feature.condition ? [`condition: ${feature.condition.conditionType.replaceAll('-', ' ')}`] : []
 
     if (feature.type === 'HoleChain') {
@@ -78,8 +90,8 @@ export const describeFeature = (edition: Edition, copy: RollCopy, feature: Featu
     }
 }
 
-/** What a band is: where a new feature would go. */
-export const describeBand = (band: EventDimension): ItemAccount => ({
+/** What a band is: where a new feature would go, told by the bar of the copy it was drawn on where that is given. */
+export const describeBand = (band: EventDimension, copy?: RollCopy): ItemAccount => ({
     title: 'Area',
-    lines: [`${trackWords(band.vertical)} · ${spanWords(band.horizontal)}`]
+    lines: [`${trackWords(band.vertical, copy && barOf(copy).trackCount)} · ${spanWords(band.horizontal)}`]
 })
