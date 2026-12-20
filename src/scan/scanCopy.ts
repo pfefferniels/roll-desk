@@ -5,12 +5,12 @@ import { AnalysisProgress, parsesRollsFor } from './rollImageParser'
 
 /**
  * The scans the desk analyses itself, by the endings of their names:
- * an uncompressed TIFF, as Stanford's are, the transmitted-light scan
- * of the Berner Fachhochschule's scanner, and a scan of the
- * rollscanners group's. The last two are first put onto the parser's
- * grid, as rollscan2image does it.
+ * an uncompressed TIFF, as Stanford's are, the two scans of the Berner
+ * Fachhochschule's scanner, in transmitted and in reflected light, and
+ * a scan of the rollscanners group's. All but the TIFF are first put
+ * onto the parser's grid, as rollscan2image does it.
  */
-const SCAN_KINDS = { tif: 'tiff', tiff: 'tiff', mrs: 'mrs', cis: 'cis' } as const
+const SCAN_KINDS = { tif: 'tiff', tiff: 'tiff', mrs: 'mrs', mrsc: 'mrs', cis: 'cis' } as const
 
 type ScanKind = typeof SCAN_KINDS[keyof typeof SCAN_KINDS]
 
@@ -20,6 +20,13 @@ export const scanKindOf = (file: Pick<File, 'name'>): ScanKind | undefined => {
 }
 
 export const isScanFile = (file: Pick<File, 'name'>): boolean => scanKindOf(file) !== undefined
+
+/**
+ * The scan among the files chosen. Of the two an MRS scanner writes it
+ * is the .mrs: in transmitted light a hole is plainly a hole.
+ */
+export const scanFileOf = <F extends Pick<File, 'name'>>(files: readonly F[]): F | undefined =>
+    files.find(file => isScanFile(file) && !/\.mrsc$/i.test(file.name)) ?? files.find(isScanFile)
 
 /** A scan file as the analysis takes it; `orientation` says which way a CIS scan was made. */
 export const scanSourceOf = (file: File, orientation: CisOrientation = {}): ScanSource => {

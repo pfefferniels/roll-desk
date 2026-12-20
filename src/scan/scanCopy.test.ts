@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { welteT100 } from 'linked-rolls'
-import { imageServiceOf, isScanFile, progressLabel, readScan, scanSourceOf } from './scanCopy'
+import { imageServiceOf, isScanFile, progressLabel, readScan, scanFileOf, scanSourceOf } from './scanCopy'
 
 describe('a scan the desk analyses itself', () => {
     it('is a TIFF, by its name', () => {
@@ -15,8 +15,16 @@ describe('a scan the desk analyses itself', () => {
         expect(isScanFile({ name: 'Welte Licensee 7005 Etude Japonaise.CIS' })).toBe(true)
     })
 
-    it('is not the picture in reflected light, where a hole is the colour of what lies behind it', () => {
-        expect(isScanFile({ name: 'WR0225_02_I_Co.mrsc' })).toBe(false)
+    it('is the scanner\u2019s picture in reflected light too, read as its other scan is', () => {
+        expect(isScanFile({ name: 'WR0225_02_I_Co.mrsc' })).toBe(true)
+        expect(scanSourceOf(new File([], 'WR0225_02_I_Co.MRSC')).kind).toBe('mrs')
+    })
+
+    it('is, of the two an MRS scanner writes, the one in transmitted light', () => {
+        const [colour, grey, notes] = [{ name: 'WR0225_02_I_Co.mrsc' }, { name: 'WR0225_02_I_SW.mrs' }, { name: 'notes.txt' }]
+        expect(scanFileOf([colour, notes, grey])).toBe(grey)
+        expect(scanFileOf([notes, colour])).toBe(colour)
+        expect(scanFileOf([notes])).toBeUndefined()
     })
 
     it('is taken by the analysis as what its name says, a CIS scan with the way it was made', () => {

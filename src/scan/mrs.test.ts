@@ -101,7 +101,113 @@ describe('greenChannelOfMrs', () => {
         await expect(greenChannelOfMrs(mrsOf({ ...roll, trailer: undefined }))).rejects.toThrow('names no roll type')
     })
 
+    it('measures such a scan by the tracks of the system the roll is of', async () => {
+        const at = await planeOf(await greenChannelOfMrs(mrsOf({ ...roll, trailer: undefined }), 3.1))
+        expect([at(row(250), column(trackAt(0))), at(row(250 + 5 * 99), column(trackAt(99)))]).toEqual([HOLE, HOLE])
+    })
+
     it('refuses what is not an MRS scan', async () => {
         await expect(greenChannelOfMrs(new Blob(['not a scan at all']))).rejects.toThrow('not an MRS scan')
+    })
+})
+
+/** Pixels to a line of an .mrsc, of red, green and blue each. */
+const COLOUR_SAMPLES = 2098
+/** The lines by which the camera records green after blue, and red after green. */
+const LAG = 9
+
+interface ColourScan {
+    lines: number
+    /** Whether line `r`, pixel `c` shows what lies behind the paper. */
+    open: (r: number, c: number) => boolean
+    /** How bright the paper is against what lies behind it, in red, green and blue. */
+    paper: [number, number, number]
+    /** How bright pixel `c` is where nothing covers what lies behind the paper. */
+    backing: (c: number) => number
+}
+
+/** An .mrsc: its header, a marker before every line of red, green and blue, the last marker and no trailer. */
+const mrscOf = ({ lines, open, paper, backing }: ColourScan): Blob => {
+    const dataSize = lines * (COLOUR_SAMPLES * 3 + 10) + 10
+    const pad = (value: number, digits = 10) => String(value).padStart(digits, '0')
+    const header = `Headsize in Bytes = ${pad(124)} Date = 01.02.2019, MRS Co Nr = 2.1.0, Scan Number = ${pad(0)};Datasize in Bytes = ${pad(dataSize)}`
+    const bytes = new Uint8Array(header.length + dataSize)
+    const encoder = new TextEncoder()
+    let at = 0
+    const write = (text: string) => {
+        bytes.set(encoder.encode(text), at)
+        at += text.length
+    }
+    write(header)
+    for (let r = 0; r < lines; r++) {
+        write('$' + pad(r, 9))
+        for (let c = 0; c < COLOUR_SAMPLES; c++) {
+            // Blue shows this line of the roll, green and red what passed the camera before.
+            for (const channel of [0, 1, 2]) {
+                const shown = open(Math.max(0, r - (2 - channel) * LAG), c) ? 1 : paper[channel]!
+                // A grain that is the same wherever it is asked for.
+                const grain = ((r * 31 + c * 17 + channel * 7) % 5) - 2
+                bytes[at++] = Math.round(backing(c) * shown) + grain
+            }
+        }
+    }
+    write('$' + pad(999999999, 9))
+    return new Blob([bytes])
+}
+
+/** A hundred tracks 13.5 pixels apart on paper from pixel 364 to 1733, the first two centimetres of them open at a time. */
+const colourTrackAt = (t: number) => 380.75 + 13.5 * t
+const colourOpen = (r: number, c: number) => {
+    if (c < 364 || c > 1733) return true
+    const t = Math.round((c - 380.75) / 13.5)
+    return t >= 0 && t < 100 && Math.abs(c - colourTrackAt(t)) <= 3 && r >= 100 + 5 * t && r < 400 + 5 * t
+}
+
+const colourRoll: ColourScan = {
+    lines: 1200,
+    open: colourOpen,
+    // Red paper on something white, and less light towards either end of the line.
+    paper: [0.8, 0.45, 0.4],
+    backing: c => 140 - 80 * ((c - 1048.5) / 1048.5) ** 2
+}
+
+/** The column a pixel of the colour scan lands on: the middle of the paper, pixel 1048.5, lies on column 2048. */
+const colourColumn = (pixel: number) => Math.round(2048 + (pixel - 1048.5) * (300 / 25.4) / (13.5 / 3.1))
+/** The row a line of the roll lands on: the green of it is recorded nine lines on. */
+const colourRow = (line: number) => Math.round((line + LAG) * SCALE)
+
+describe('greenChannelOfMrs, of a scan in reflected light', () => {
+    it('tells the holes from the paper by what lies behind it', async () => {
+        const channel = await greenChannelOfMrs(mrscOf(colourRoll), 3.1)
+        expect([channel.rows, channel.cols]).toEqual([row(1200), 4096])
+        const at = await planeOf(channel)
+        for (const t of [0, 50, 99]) {
+            const middle = colourRow(250 + 5 * t)
+            expect([at(middle, colourColumn(colourTrackAt(t))), at(middle, colourColumn(colourTrackAt(t) + 6.75))], `track ${t}`).toEqual([255, 170])
+            expect([at(colourRow(88 + 5 * t), colourColumn(colourTrackAt(t))), at(colourRow(412 + 5 * t), colourColumn(colourTrackAt(t)))], `track ${t}`)
+                .toEqual([170, 170])
+        }
+    })
+
+    it('shows beside the paper what a hole shows, however dark the ends of the line', async () => {
+        const at = await planeOf(await greenChannelOfMrs(mrscOf(colourRoll), 3.1))
+        expect([at(colourRow(50), colourColumn(296)), at(colourRow(50), colourColumn(355)), at(colourRow(50), colourColumn(372)),
+            at(colourRow(50), colourColumn(1725)), at(colourRow(50), colourColumn(1742)), at(colourRow(50), colourColumn(1801))])
+            .toEqual([255, 255, 170, 170, 255, 255])
+    })
+
+    it('reads a roll on something darker than its paper as well', async () => {
+        const at = await planeOf(await greenChannelOfMrs(mrscOf({ ...colourRoll, paper: [1.9, 1.6, 1.5], backing: c => 0.5 * colourRoll.backing(c) }), 3.1))
+        const middle = colourRow(250 + 5 * 50)
+        expect([at(middle, colourColumn(colourTrackAt(50))), at(middle, colourColumn(colourTrackAt(50) + 6.75)), at(colourRow(50), colourColumn(355))])
+            .toEqual([255, 170, 255])
+    })
+
+    it('refuses a scan whose paper does not differ from what lies behind it', async () => {
+        await expect(greenChannelOfMrs(mrscOf({ ...colourRoll, paper: [1, 1, 1] }), 3.1)).rejects.toThrow(/edges of the paper|apart from what lies behind/)
+    })
+
+    it('has no roll type of its own to be measured by', async () => {
+        await expect(greenChannelOfMrs(mrscOf(colourRoll))).rejects.toThrow('names no roll type')
     })
 })

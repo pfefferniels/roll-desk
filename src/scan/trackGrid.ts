@@ -14,6 +14,20 @@ const MAX_UNUSED_RUN = 6
 /** Passes of fit, reassign indices, fit again. */
 const GRID_REFINEMENTS = 3
 
+/**
+ * The spacing of the tracks in mm, by the id of the tracker bar: what
+ * a scan is measured by that names no roll type. The red Welte's is the
+ * MRS scanner's own, a hundred tracks from 6.5 mm to 322 mm; the others
+ * lie nine to the inch.
+ */
+const TRACK_PITCH_MM: Record<string, number> = {
+    'welte-t100': (322 - 6.5) / 99,
+    'welte-green': 25.4 / 9,
+    'welte-licensee': 25.4 / 9
+}
+
+export const trackPitchMmOf = (system: string): number | undefined => TRACK_PITCH_MM[system]
+
 /** The columns the paper lies on. */
 export interface PaperBand {
     left: number
@@ -142,7 +156,7 @@ const holeColumns = (hist: Float64Array, gap = 3): { centre: number, mass: numbe
 }
 
 /** Solves three equations in three unknowns, or gives nothing where they do not determine them. */
-const solve3 = (matrix: number[][], vector: number[]): [number, number, number] | undefined => {
+export const solve3 = (matrix: number[][], vector: number[]): [number, number, number] | undefined => {
     const m = matrix.map((row, i) => [...row, vector[i]!])
     for (let column = 0; column < 3; column++) {
         let pivot = column
