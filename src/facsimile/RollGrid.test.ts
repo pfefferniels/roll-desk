@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { HoleChain, mm, Note, pixelsPerInch, px, Resolution, RollCopy, track } from 'linked-rolls'
-import { isBand, selectionAsIIIFLink, selectionOf } from './RollGrid'
+import { isBand, ScanRegion, scanRegionOf, selectionAsIIIFLink, selectionOf } from './RollGrid'
 import { EventDimension } from '../desk/RollDesk'
 
 const corner = (x: number, position: number) => ({ x: mm(x), track: track(position) })
@@ -80,6 +80,23 @@ describe('the crop a selection is taken as', () => {
         const aligned = copyScannedAt(pixelsPerInch(600))
         aligned.measurements.alignment = { shift: { horizontal: mm(-5), vertical: track(0) }, scale: 2 }
         expect(selectionAsIIIFLink(span, aligned)).toBe('roll/2112,236,200,354/full/0/default.jpg')
+    })
+
+    it('takes the margin with a band that reaches the outermost track, where the scan is known', () => {
+        const scan = { columns: 4096 }
+        const copy = copyScannedAt()
+        const treble: EventDimension = { ...span, vertical: { from: track(91), to: track(100), unit: 'track' } }
+        const bass: EventDimension = { ...span, vertical: { from: track(1), to: track(4), unit: 'track' } }
+        const end = (region: ScanRegion | undefined) => region && region.x + region.width
+
+        expect(scanRegionOf(treble, copy, scan)?.x).toBe(scanRegionOf(treble, copy)?.x)
+        expect(end(scanRegionOf(treble, copy, scan))).toBe(4096)
+
+        expect(scanRegionOf(bass, copy, scan)?.x).toBe(0)
+        expect(end(scanRegionOf(bass, copy, scan))).toBe(end(scanRegionOf(bass, copy)))
+
+        // A band between the edges is cropped to its tracks, whatever is known of the scan.
+        expect(scanRegionOf(span, copy, scan)).toEqual(scanRegionOf(span, copy))
     })
 
     it('has nothing to crop for a copy whose scan cannot be drawn', () => {

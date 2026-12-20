@@ -4,7 +4,7 @@ import { v4 } from 'uuid';
 import { EventDimension } from '../desk/RollDesk.tsx';
 import { isBand, RollPlace } from '../copy/picking.ts';
 import { addsToSelection } from '../canvas/pointer.ts';
-import { columnsOf, fromAxis, Millimeters, RollCopy, Track, track, WithId } from 'linked-rolls';
+import { barOf, columnsOf, fromAxis, Millimeters, RollCopy, Track, track, WithId } from 'linked-rolls';
 import { rollPointAt } from '../canvas/pointer.ts';
 import { boxOf } from '../canvas/rollGeometry.ts';
 import { Drag, useDrag } from '../canvas/useDrag.ts';
@@ -148,8 +148,19 @@ export interface ScanRegion {
     height: number
 }
 
-/** The part of the scan an area of the roll lies on, where the copy's calibration knows it. */
-export const scanRegionOf = (selection: EventDimension, copy: RollCopy): ScanRegion | undefined => {
+/** How far a scan runs across the roll, in its pixels. */
+export interface ScanColumns {
+    columns: number
+}
+
+/**
+ * The part of the scan an area of the roll lies on, where the copy's
+ * calibration knows it. An area that reaches an outermost track takes
+ * the margin beside it as well, as far as the scan is known to run: what
+ * stands at the edge of the paper, the day a copy was punched on above
+ * all, lies on no track and is marked with the nearest.
+ */
+export const scanRegionOf = (selection: EventDimension, copy: RollCopy, scan?: ScanColumns): ScanRegion | undefined => {
     const calibration = drawableCalibrationOf(copy)
     if (!calibration) return undefined
 
@@ -159,22 +170,26 @@ export const scanRegionOf = (selection: EventDimension, copy: RollCopy): ScanReg
     const x1 = asScanned(selection.horizontal.from)
     const x2 = asScanned(selection.horizontal.to)
 
-    const columns = columnsOf(
-        selection.vertical.from,
-        selection.vertical.to ?? selection.vertical.from,
-        calibration
-    )
+    const from = selection.vertical.from
+    const to = selection.vertical.to ?? from
+    const columns = columnsOf(from, to, calibration)
+
+    const first = Math.floor(columns.from)
+    const bass = scan && Math.min(from, to) <= 1 ? 0 : first
+    const treble = scan && Math.max(from, to) >= barOf(copy).trackCount
+        ? scan.columns
+        : first + Math.floor(columns.width)
 
     return {
-        x: Math.floor(columns.from),
+        x: bass,
         y: Math.floor(Math.min(x1, x2)),
-        width: Math.floor(columns.width),
+        width: treble - bass,
         height: Math.floor(Math.abs(x2 - x1))
     }
 }
 
-export const selectionAsIIIFLink = (selection: EventDimension, copy: RollCopy) => {
-    const region = scanRegionOf(selection, copy)
+export const selectionAsIIIFLink = (selection: EventDimension, copy: RollCopy, scan?: ScanColumns) => {
+    const region = scanRegionOf(selection, copy, scan)
     if (!region) return undefined
 
     const { x, y, width, height } = region

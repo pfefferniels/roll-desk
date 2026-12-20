@@ -8,6 +8,7 @@ import { useContext, useState } from "react"
 import type { EventDimension } from "../desk/RollDesk"
 import { EditionContext } from "../edition/EditionContext"
 import { useSelection } from "../desk/SelectionContext"
+import { useImageService } from "../facsimile/Facsimile"
 import { scanRegionOf, selectionAsIIIFLink } from "../facsimile/RollGrid"
 import { meaningWords, spanWords, trackWords } from "./describe"
 import { LayerChoice } from "./layers"
@@ -61,8 +62,11 @@ export const AddFeatureDialog = ({ copy, band, open, onClose }: AddFeatureDialog
     const { edition, apply } = useContext(EditionContext)
     const { setSelection } = useSelection()
 
-    const depiction = selectionAsIIIFLink(band, copy)
-    const region = scanRegionOf(band, copy)
+    // How far the scan runs across the roll, so that a band at the edge takes the margin with it.
+    const service = useImageService(copy.scan, open)
+    const scan = service && { columns: service.width }
+    const depiction = selectionAsIIIFLink(band, copy, scan)
+    const region = scanRegionOf(band, copy, scan)
     const [fields, setFields] = useState<FeatureFields>({
         type: 'Patch',
         technique: techniqueFor('Patch'),
