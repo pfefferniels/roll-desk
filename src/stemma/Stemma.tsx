@@ -46,21 +46,22 @@ export const Stemma = ({ onClick, onHold, currentVersionId, problems = [], heigh
     const [motivationKeys, setMotivationKeys] = useState<SVGGElement | null>(null)
     const zoomRef = useRef<d3.ZoomBehavior<SVGSVGElement, unknown>>(null)
     const svgWidth = 300
-    const svgHeight = height
     const versions = edition?.versions
 
     const { nodes, links, routes, fit } = useMemo(() => {
         if (!versions || !edition) {
-            return { nodes: [], links: [], routes: new Map<Link, Point[]>(), fit: fitOf([], svgWidth, svgHeight) }
+            return { nodes: [], links: [], routes: new Map<Link, Point[]>(), fit: fitOf([], svgWidth, height) }
         }
 
         const graph = graphOf(withGenerations(edition), problems, {
             sigla: siglaOf(edition),
             attested: attestedVersions(edition)
         }, edition.motivations)
-        const nodes = calculatePositions(graph.nodes, graph.links, svgWidth, svgHeight)
-        return { links: graph.links, nodes, ...laidOut(nodes, graph.links, svgWidth, svgHeight) }
-    }, [versions, edition, problems, svgHeight])
+        const nodes = calculatePositions(graph.nodes, graph.links, svgWidth, height)
+        return { links: graph.links, nodes, ...laidOut(nodes, graph.links, svgWidth, height) }
+    }, [versions, edition, problems, height])
+    // The room given is the most the stemma takes: a short one leaves the rest to what follows.
+    const svgHeight = fit.height
 
     useEffect(() => {
         if (!svgRef.current || !zoomLayerRef.current || nodes.length === 0) return
@@ -392,17 +393,25 @@ export const shiftIntoView = (
     return shift.x === 0 && shift.y === 0 ? undefined : shift
 }
 
-/** The scale and the centre that fit every place, a node's or a route's, into the drawing, with a margin left around them. */
+/**
+ * The scale and the centre that fit every place, a node's or a route's,
+ * into the drawing, with a margin left around them. Nothing is drawn
+ * larger than it was laid out: two versions alone would fill the panel
+ * with their discs. The drawing is then no higher than the stemma needs,
+ * so that what follows it stands right below.
+ */
 export const fitOf = (places: readonly { x?: number, y?: number }[], width: number, height: number, margin = 40) => {
     const xs = places.map(place => place.x ?? 0)
     const ys = places.map(place => place.y ?? 0)
-    if (xs.length === 0) return { scale: 1, midX: 0, midY: 0 }
+    if (xs.length === 0) return { scale: 1, midX: 0, midY: 0, height }
 
     const [minX, maxX, minY, maxY] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
+    const scale = Math.min(1, (width - 2 * margin) / (maxX - minX || 1), (height - 2 * margin) / (maxY - minY || 1))
     return {
-        scale: Math.min((width - 2 * margin) / (maxX - minX || 1), (height - 2 * margin) / (maxY - minY || 1)),
+        scale,
         midX: (minX + maxX) / 2,
-        midY: (minY + maxY) / 2
+        midY: (minY + maxY) / 2,
+        height: Math.min(height, (maxY - minY) * scale + 2 * margin)
     }
 }
 

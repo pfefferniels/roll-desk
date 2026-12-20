@@ -130,10 +130,19 @@ describe('fitting the stemma into its drawing', () => {
     it('scales by whichever side leaves less room, about the middle of the nodes', () => {
         const nodes = [
             { id: 'A', label: 'A', generation: 0, x: 0, y: 0 },
+            { id: 'B', label: 'B', generation: 1, x: 100, y: 2000 }
+        ]
+
+        expect(fitOf(nodes, 300, 600)).toEqual({ scale: 0.26, midX: 50, midY: 1000, height: 600 })
+    })
+
+    it('draws a small stemma no larger than it was laid out, in no more room than it needs', () => {
+        const nodes = [
+            { id: 'A', label: 'A', generation: 0, x: 0, y: 0 },
             { id: 'B', label: 'B', generation: 1, x: 100, y: 200 }
         ]
 
-        expect(fitOf(nodes, 300, 600)).toEqual({ scale: 2.2, midX: 50, midY: 100 })
+        expect(fitOf(nodes, 300, 600)).toEqual({ scale: 1, midX: 50, midY: 100, height: 280 })
     })
 
     /**
@@ -152,24 +161,24 @@ describe('fitting the stemma into its drawing', () => {
         const positioned = calculatePositions(nodes, links, width, height)
         const { fit } = laidOut(positioned, links, width, height)
 
-        // Where a place of the stemma comes to lie in the drawing.
+        // Where a place of the stemma comes to lie in the drawing, which is as high as the stemma needs.
         const across = (x: number) => width / 2 + (x - fit.midX) * fit.scale
-        const down = (y: number) => height / 2 + (y - fit.midY) * fit.scale
+        const down = (y: number) => fit.height / 2 + (y - fit.midY) * fit.scale
         for (const node of positioned) {
             const half = Math.max(radiusOf(node), node.namesSystem && node.system ? node.system.length * 2.9 + 4 : 0)
             expect(across(node.x! - half)).toBeGreaterThanOrEqual(0)
             expect(across(node.x! + half)).toBeLessThanOrEqual(width)
             expect(down(node.y! - radiusOf(node))).toBeGreaterThanOrEqual(0)
-            expect(down(node.y! + radiusOf(node))).toBeLessThanOrEqual(height)
+            expect(down(node.y! + radiusOf(node))).toBeLessThanOrEqual(fit.height)
         }
     })
 
     it('leaves a drawing without nodes as it is', () => {
-        expect(fitOf([], 300, 600)).toEqual({ scale: 1, midX: 0, midY: 0 })
+        expect(fitOf([], 300, 600)).toEqual({ scale: 1, midX: 0, midY: 0, height: 600 })
     })
 
     it('lays out a stemma without versions, as a new edition has', () => {
-        expect(laidOut([], [], 300, 600)).toEqual({ routes: new Map(), fit: { scale: 1, midX: 0, midY: 0 } })
+        expect(laidOut([], [], 300, 600)).toEqual({ routes: new Map(), fit: { scale: 1, midX: 0, midY: 0, height: 600 } })
     })
 })
 
