@@ -121,6 +121,10 @@ export const CopyAccount = ({ copyId }: { copyId: string }) => {
     const copyPath = pathIn(edition, copyId) ?? []
     const perforator = copy.production?.perforator
     const statesPerforator = perforator && (perforatorStatements(perforator).length > 0 || perforator.condition?.description)
+    // What was said of the copy's state in words; its tears and its paper are told where they are measured.
+    const described = copy.conditions
+        .map((condition, index) => ({ condition, index }))
+        .filter(({ condition }) => condition.conditionType === 'general' && condition.description?.trim())
 
     return (
         <Stack spacing={1}>
@@ -160,6 +164,18 @@ export const CopyAccount = ({ copyId }: { copyId: string }) => {
             </AccountSection>
 
             <AlignmentAccount copy={copy} edition={edition} />
+
+            {described.length > 0 && (
+                <AccountSection title='Condition'
+                    hint='The state the copy is in, as it was described: wear, repairs, parts that are not its own.'
+                >
+                    {described.map(({ condition, index }) => (
+                        <Typography key={index} variant='body2' component='div' sx={{ whiteSpace: 'pre-line', overflowWrap: 'anywhere' }}>
+                            <Arguable path={[...copyPath, 'conditions', index]}>{condition.description}</Arguable>
+                        </Typography>
+                    ))}
+                </AccountSection>
+            )}
 
             {statesPerforator && (
                 <AccountSection title='Perforator'

@@ -9,16 +9,18 @@ interface EditStringProps {
     /** What is asked for, which names the field and the dialog it stands alone in. */
     label: string;
     value: string;
+    /** Asks for a description of several sentences, which is given the room of one. */
+    long?: boolean;
     onDone: (newValue: string) => void;
     onClose: () => void;
 }
 
-export const EditString = ({ open, label, value: value_, onDone, onClose }: EditStringProps) => {
+export const EditString = ({ open, label, value: value_, long, onDone, onClose }: EditStringProps) => {
     const [value, setValue] = useDraft(value_);
     const id = useId();
 
     return (
-        <Dialog open={open} onClose={onClose} aria-labelledby={`${id}-label`}>
+        <Dialog open={open} onClose={onClose} aria-labelledby={`${id}-label`} fullWidth={long} maxWidth={long ? 'sm' : undefined}>
             <DialogContent>
                 <Stack direction='row'>
                     <TextField
@@ -27,6 +29,8 @@ export const EditString = ({ open, label, value: value_, onDone, onClose }: Edit
                         autoFocus
                         margin="dense"
                         fullWidth
+                        multiline={long}
+                        minRows={long ? 3 : undefined}
                         variant="outlined"
                         size="small"
                         value={value}

@@ -122,6 +122,7 @@ export const CopyFacsimileMenu = ({ copyId }: MenuProps) => {
             <EditString
                 open={reportRollCondition}
                 label='General condition'
+                long
                 value=''
                 onClose={() => setReportRollCondition(false)}
                 onDone={(value) => {
