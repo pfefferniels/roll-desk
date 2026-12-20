@@ -8,9 +8,9 @@ a row at a time. It returns the analysis as JSON, which linked-rolls'
 `readFromHoleAnalysis` reads as a copy.
 
 ```
-TIFF (File) ─────────────────────────┐
-MRS, CIS (File) ─► put on 300 dpi ───┼─► worker: green channel, in bands ─► parser (WASM) ─► HoleAnalysis (JSON) ─► readFromHoleAnalysis
-IIIF service ────────────────────────┘
+TIFF (File) ───────────────────────────────┐
+MRS, MRSC, CIS (File) ─► put on 300 dpi ───┼─► worker: green channel, in bands ─► parser (WASM) ─► HoleAnalysis (JSON) ─► readFromHoleAnalysis
+IIIF service ──────────────────────────────┘
    ├─ the TIFF the library offers beside it, by HTTP ranges
    └─ else its tiles at full size
 ```
@@ -37,9 +37,10 @@ licensed CC BY-NC-SA 4.0, the desk MIT. The deploy workflow builds it
 | TIFF | Uncompressed, 8 bits a sample, RGB or grey, in strips (as Stanford's). Read slice by slice from the file, never held whole |
 | IIIF, as a file | Where the manifest of the object offers a TIFF of the scan (`rendering`; Stanford's offer the green channel), that file is read instead of the tiles: the scanner's own pixels, half the bytes, nothing for the server to render or the desk to decode. The server must send byte ranges and allow the desk to ask (CORS). The file is taken only if it has the size of the service's image and shows what two bands of its tiles show, so that a file lying mirrored is not read. Stanford is the one library whose manifest is found from the address of the image service |
 | IIIF, as tiles | Otherwise: tiles at full size (scale factor 1). PNG where the server renders tiles (level 1/2); a JPEG blurs hole edges across the threshold |
-| MRS | The transmitted-light `.mrs` of the Berner Fachhochschule's scanner, with its roll-type trailer. Not the `.mrsc`: in reflected light a hole is the colour of the backing |
+| MRS | The transmitted-light `.mrs` of the Berner Fachhochschule's scanner. Measured by the roll type its trailer names, or without one by the tracks of the system chosen in the dialog |
+| MRSC | The same scanner's `.mrsc`, in reflected light and colour; its green is read. It names no roll type, so it is measured by the system chosen. Dropped together with its `.mrs`, the `.mrs` is read: there a hole is plainly a hole |
 | CIS | The rollscanners group's `.CIS`, header of 2002 or 2003; the holes channel. Leader first and bass on the left, or said otherwise in the dialog |
-| Resolution | 300 dpi along and across, which the parser assumes. An MRS or CIS scan is put on that grid first |
+| Resolution | 300 dpi along and across, which the parser assumes. An MRS, MRSC or CIS scan is put on that grid first |
 
 ## Scanner files
 
@@ -56,6 +57,19 @@ columns.
 | Besides | The camera's cubic distortion across the roll is undone | Speckles dropped (3×3 opening), the scanner bed painted out |
 | Left out | Skew, which the Python tools report and do not correct | The same, and the pitch check |
 
+An `.mrsc` goes the way of the `.mrs`, after one step of its own: its
+holes are told from its paper. Nothing in the file says how bright
+either is, and `mrs2roll.py` leaves that to two thresholds given by
+hand, so both are measured on the scan.
+
+| Step | How |
+|---|---|
+| Edges of the paper | Where the median brightness of a column steps most, and at the other end the other way |
+| Paper | A parabola fitted to the paper's brightness across the roll, as the scanner's own correction is one: the camera sees less light towards the ends of its line |
+| What lies behind it | By how much the margins beside the paper differ from that parabola; a hole shows the same |
+| Each pixel | Placed between the two, 0 the paper and 255 what lies behind it; after the resampling, halfway is the edge of a hole |
+| Track pitch | That of the system: the scanner's own for the red Welte (315.5 mm over 99 tracks), nine to the inch for T98 and Licensee |
+
 Checked against the Python tools, pixel for pixel:
 
 | Scans | Result |
@@ -67,6 +81,21 @@ Checked against the Python tools, pixel for pixel:
 
 In Chromium, Add Roll Copy reads `WR0225_02.mrs` in 15 s and a Welte
 Licensee `.CIS` scanned from the end (3648×153,921 px) in 23 s.
+
+No `.mrsc` was at hand, so that way is checked on two made from
+`WR0225_02.mrs`: 2098 pixels of colour to a line, the paper 1371 wide,
+the scanner's brightness curve, green and red recorded 9 and 18 lines
+after blue, as rollscan2image's notes describe the real one. How bright
+paper and backing are is assumed. The holes the parser then finds,
+against those of the `.mrs` itself (10,448):
+
+| `.mrsc` made with | Holes | Matched | Place of a hole, sd | Track separation |
+|---|---|---|---|---|
+| paper 42 % as bright as the backing in green, noise of 1.5 levels | 10,456 | 10,447 | 0.6 px along, 0.3 px across | 37.655 px against 37.661 |
+| paper 70 %, noise of 3 levels, a shadow along one edge of every hole | 10,456 | 10,439 | 0.5 px along, 0.5 px across | 37.675 px |
+
+In Chromium the second is added in 18 s. What a real `.mrsc` shows in a
+hole, on tape or at the leader is not checked by this.
 
 ## Checked on
 

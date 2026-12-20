@@ -11,7 +11,7 @@ import { noSpeed, PaperSpeedFields, paperSpeedOf, SpeedInput, speedInputOf, Syst
 import { featureSourceOf, noSource, SourceFields, SourceInput, sourceInputOf } from "./SourceFields";
 import { ReservationList } from "../accounts/Reservations";
 import { CarriedVersions } from "./CarriedVersions";
-import { isScanFile, progressLabel, readScan, scanKindOf, scanSourceOf } from "../scan/scanCopy";
+import { isScanFile, progressLabel, readScan, scanFileOf, scanKindOf, scanSourceOf } from "../scan/scanCopy";
 import type { CisOrientation } from "../scan/cis";
 import type { AnalysisProgress } from "../scan/rollImageParser";
 import { HoleStream } from "../scan/HoleStream";
@@ -242,7 +242,7 @@ export const RollCopyDialog = ({ open, copy, onClose, onDone }: RollCopyDialogPr
     const chosen = mode === 'file' ? files : []
     const url = mode === 'iiif' ? scanUrl.trim() : ''
     const rollFile = chosen.find(isRollFile)
-    const scanFile = chosen.find(isScanFile)
+    const scanFile = scanFileOf(chosen)
     const erollFile = rollFile?.name.endsWith('.mid') ? rollFile : undefined
 
     // An e-roll is tried both ways against the reference copy, and the
@@ -348,10 +348,7 @@ export const RollCopyDialog = ({ open, copy, onClose, onDone }: RollCopyDialogPr
         }
 
         if (mode === 'file' && !rollFile && !scanFile) {
-            setError(chosen.some(file => /\.mrsc$/i.test(file.name))
-                // In reflected light a hole is the colour of what lies behind it.
-                ? 'An .mrsc shows the roll in reflected light; its holes are read from the .mrs of the same scan.'
-                : 'Please choose a scan (.tif, .mrs, .cis), an analysis (.txt), a Spencer e-roll (.bar) or an e-roll (.mid).')
+            setError('Please choose a scan (.tif, .mrs, .mrsc, .cis), an analysis (.txt), a Spencer e-roll (.bar) or an e-roll (.mid).')
             return
         }
         if (mode === 'iiif' && !url) {
@@ -483,8 +480,8 @@ export const RollCopyDialog = ({ open, copy, onClose, onDone }: RollCopyDialogPr
                                 {mode === 'file' && (
                                     <FileDrop
                                         files={files}
-                                        accept='.tif,.tiff,.mrs,.cis,.txt,.bar,.ann,.mid'
-                                        hint='.tif, .mrs or .cis scan · .txt analysis · .bar with .ann · .mid'
+                                        accept='.tif,.tiff,.mrs,.mrsc,.cis,.txt,.bar,.ann,.mid'
+                                        hint='.tif, .mrs, .mrsc or .cis scan · .txt analysis · .bar with .ann · .mid'
                                         onChange={chosenFiles => {
                                             setFiles(chosenFiles)
                                             // Spencer's Welte e-rolls are Licensee rolls
