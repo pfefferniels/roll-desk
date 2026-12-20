@@ -775,11 +775,6 @@ export const Desk = ({ show }: DeskProps) => {
                                     <VersionAccount versionId={currentVersion.id} />
                                 </AccountPanel>
                             )}
-                            {currentCopy && (
-                                <Typography variant='caption' color='text.secondary' sx={{ mt: 1, width: 300 }}>
-                                    A copy is open. What is known of it is under Sources, behind its info button.
-                                </Typography>
-                            )}
                         </TabColumn>
                     </TabPanel>
 
