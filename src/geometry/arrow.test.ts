@@ -175,29 +175,48 @@ describe('the arrow for a command that kept its lane', () => {
         expect(head.x).toBeCloseTo(after.x, 6)
     })
 
-    it('runs under the lane, clear of the perforations it speaks about', () => {
+    it('rises over the lane, clear of the perforations it speaks about, and comes down on the new onset', () => {
         const line = arrowLine(before, after)
+
+        expect(startOf(line.d).y).toBeLessThan(before.y)
+        expect(line.head.y).toBeLessThan(after.y)
+        expect(halfWayOf(line).y).toBeLessThan(startOf(line.d).y)
+        expect(line.angle).toBeGreaterThan(0)
+        expect(line.angle).toBeLessThan(180)
+    })
+
+    /** A pair of commands takes two lanes, and over the first of them lies the second. */
+    it('hangs under the lane instead where it is told there is no room over it', () => {
+        const line = arrowLine(before, after, after, 'under')
         const lane = add(after.y, after.height)
 
+        expect(startOf(line.d).x).toBeCloseTo(before.x, 6)
+        expect(line.head.x).toBeCloseTo(after.x, 6)
         expect(startOf(line.d).y).toBeGreaterThan(lane)
         expect(line.head.y).toBeGreaterThan(lane)
         expect(halfWayOf(line).y).toBeGreaterThan(startOf(line.d).y)
     })
 
-    it('hangs the same way whichever way along the roll the command went', () => {
+    it('swings the same way whichever way along the roll the command went', () => {
         expect(halfWayOf(arrowLine(after, before)).y)
             .toBeCloseTo(halfWayOf(arrowLine(before, after)).y, 6)
+        expect(halfWayOf(arrowLine(after, before, before, 'under')).y)
+            .toBeCloseTo(halfWayOf(arrowLine(before, after, after, 'under')).y, 6)
     })
 
     it('gives way to the arrow between the two boxes once the lane changes', () => {
         const repunched = box(120, 300, 200, 10)
+        const { head } = arrowLine(before, repunched)
 
-        expect(arrowLine(before, repunched).head.y).toBeLessThan(repunched.y)
+        expect(head.y).toBeLessThan(repunched.y)
+        expect(head.x).toBeGreaterThan(repunched.x + 1)
     })
 
     it('gives way to it as well where the command did not move', () => {
         const shortened = box(100, 200, 60, 10)
+        const { head } = arrowLine(before, shortened)
 
-        expect(arrowLine(before, shortened).head.y).toBeLessThan(shortened.y)
+        expect(head.y).toBeLessThan(shortened.y)
+        expect(head.x).toBeCloseTo(centreOf(shortened).x, 6)
     })
 })

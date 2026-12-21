@@ -130,36 +130,41 @@ export const inOneLane = (from: Boxed, to: Boxed): boolean =>
 const movedAlongTheRoll = (from: Boxed, to: Boxed): boolean =>
     inOneLane(from, to) && distance(from.x, to.x) >= LEAST_MOVE
 
-/** The onset of a command with a little air under it, which is where a move is drawn from. */
-const under = (box: Boxed): Point => point(box.x, add(add(box.y, box.height), GAP))
+/** Which side of its lane the arrow of a move along the roll takes. */
+export type Side = 'over' | 'under'
+
+/** The onset of a command with a little air on one side of it, which is where a move is drawn from. */
+const beside = (box: Boxed, side: Side): Point =>
+    point(box.x, side === 'over' ? subtract(box.y, GAP) : add(add(box.y, box.height), GAP))
 
 /**
- * How deep an arrow hangs under the lane: some of the same bow whatever
+ * How far an arrow swings out of the lane: some of the same bow whatever
  * the move, and, where the move is too short to give the arrow a length
  * of its own, as much as the arrow needs to be seen and hit.
  */
-const dipOf = (span: Svg): Svg => max(
+const swingOf = (span: Svg): Svg => max(
     min(scale(span, BOW), MAX_BOW),
     svg(Math.sqrt(Math.max(0, LEAST_LENGTH ** 2 - span ** 2)))
 )
 
 /**
  * The arrow for a command that kept its lane and only moved along the
- * roll: out from under the old onset, under the lane, and back up into
- * the new one.
+ * roll: up from the old onset, over the lane, and down onto the new
+ * one, as every other arrow comes down on what it points at.
  *
  * It joins the onsets rather than the boxes, since what such an edit
- * says is that this began there and begins here now, and it runs under
+ * says is that this began there and begins here now, and it runs beside
  * the lane rather than in it, where it would lie over the very
- * perforations it is about.
+ * perforations it is about. Where there is no room over the lane it
+ * hangs under it instead, see `Side`.
  */
-const alongTheRoll = (from: Boxed, to: Boxed): ArrowLine => {
-    const start = under(from)
-    const tip = under(to)
+const alongTheRoll = (from: Boxed, to: Boxed, side: Side): ArrowLine => {
+    const start = beside(from, side)
+    const tip = beside(to, side)
     const middle = times(plus(start, tip), 0.5)
-    const control = point(middle.x, add(middle.y, dipOf(distance(start.x, tip.x))))
+    const swing = scale(swingOf(distance(start.x, tip.x)), side === 'over' ? -1 : 1)
 
-    return curved(start, control, tip)
+    return curved(start, point(middle.x, add(middle.y, swing)), tip)
 }
 
 /**
@@ -214,8 +219,8 @@ const intoThePlaceOf = (from: Boxed, to: Boxed, onto: Boxed): ArrowLine => {
  * from points at the middle of what it is given, so it is given `onto`,
  * the box of one of them, where `to` is not one already.
  */
-export const arrowLine = (from: Boxed, to: Boxed, onto: Boxed = to): ArrowLine =>
-    movedAlongTheRoll(from, to) ? alongTheRoll(from, to) : intoThePlaceOf(from, to, onto)
+export const arrowLine = (from: Boxed, to: Boxed, onto: Boxed = to, side: Side = 'over'): ArrowLine =>
+    movedAlongTheRoll(from, to) ? alongTheRoll(from, to, side) : intoThePlaceOf(from, to, onto)
 
 /** The head, as a triangle whose tip is the origin and which points along +x. */
 export const headPoints = (): string => {

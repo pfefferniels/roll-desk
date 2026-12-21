@@ -245,14 +245,16 @@ describe('the arrows of an edit that puts one thing in the place of another', ()
             expect(arrow?.onto).toEqual(endOf(target, 'onset'))
         })
 
-        it('run from under the old onset to under the new one', () => {
-            const { d, head } = arrowLine(arrow!.from, arrow!.to, arrow!.onto)
-            const lane = add(target.y, target.height)
+        it('rise over the lane from the old onset and come down on the new one', () => {
+            const { d, head, angle } = arrowLine(arrow!.from, arrow!.to, arrow!.onto, arrow!.side)
 
+            expect(arrow?.side).toBe('over')
             expect(d.startsWith(`M ${boxOf(was.symbol, edition).x} `)).toBe(true)
             expect(head.x).toBeCloseTo(target.x, 6)
-            expect(head.y).toBeGreaterThan(lane)
-            expect(head.y).toBeLessThan(add(lane, target.height))
+            expect(head.y).toBeLessThan(target.y)
+            expect(head.y).toBeGreaterThan(target.y - target.height)
+            expect(angle).toBeGreaterThan(0)
+            expect(angle).toBeLessThan(90)
         })
 
         it('leave alone the command inserted for its own sake', () => {
@@ -274,12 +276,14 @@ describe('the arrows of an edit that puts one thing in the place of another', ()
 
         expect(replacement?.was).toEqual(boxOf(was.symbol, edition))
         expect(replacement?.now).toEqual(boxOf(moved.symbol, edition))
+        expect(replacement?.arrows.map(({ side }) => side)).toEqual(['over'])
     })
 
     /**
      * A crescendo shifted as a whole, as `shift-to-metrical-accent` does:
      * both of its commands have their like, so the arrow joins the pair
-     * that was to the pair that is, under the two lanes they take up.
+     * that was to the pair that is. It keeps under the two lanes they
+     * take up, since over the first command lies the lane of the second.
      */
     it('join the whole of the old to the whole of the new where each command has its like', () => {
         const held = [punched('was-on', 'SlowCrescendoOn', 1964, 1970), punched('was-off', 'SlowCrescendoOff', 1986, 1991)]
@@ -293,6 +297,7 @@ describe('the arrows of an edit that puts one thing in the place of another', ()
         expect(replacement?.now.x).toBe(first!.x)
         expect(add(replacement!.now.x, replacement!.now.width)).toBeCloseTo(add(last!.x, last!.width), 6)
         expect(replacement?.now.height).toBe(add(first!.height, last!.height))
+        expect(replacement?.arrows[0]?.side).toBe('under')
     })
 
     it('are none where the edit only inserts', () => {

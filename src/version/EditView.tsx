@@ -12,7 +12,7 @@ import { EditionContext } from "../edition/EditionContext";
 import { Box, boxOf, rollGeometry, Translation } from "../canvas/rollGeometry";
 import { apart, cornersOf, middleOf, point, Point } from "../geometry/drawing";
 import { add, scale, subtract } from "linked-rolls";
-import { inOneLane } from "../geometry/arrow";
+import { inOneLane, Side } from "../geometry/arrow";
 import { Svg, svg } from "../canvas/units";
 import { glowReach, outlineStrength, settling } from "../geometry/glow";
 import { Arguable } from "../accounts/Arguable";
@@ -268,12 +268,13 @@ const nearestTo = (place: Box, boxes: readonly Box[]): Box | undefined =>
             ? nearest
             : box, undefined)
 
-/** An arrow an edit draws: its two ends, and the one symbol it lands on, see `arrowLine`. */
+/** An arrow an edit draws: its two ends, the one symbol it lands on, and the side of the lane it takes, see `arrowLine`. */
 export interface EditArrow {
     id: string
     from: Box
     to: Box
     onto: Box
+    side: Side
 }
 
 /** How an edit that puts one thing in the place of another is drawn. */
@@ -300,6 +301,10 @@ export interface Replacement {
  * at each end that the collation would have called a difference, and
  * one that changed lane gets the arrow between the two boxes, since
  * there it is the lane that moved.
+ *
+ * A command moved along its own lane is jumped over. A pair moved as a
+ * whole takes two lanes, and over the first of the two lies the lane of
+ * the second, so there the arrow keeps under both.
  */
 export const replacementOf = (
     edit: Edit,
@@ -324,14 +329,17 @@ export const replacementOf = (
         )
         : []
 
+    const side: Side = [...deleted, ...standing].every(({ box }) => inOneLane(box, was)) ? 'over' : 'under'
+
     const arrows = moved.length
         ? moved.map(end => ({
             id: arrowId(edit, end, moved),
             from: endOf(was, end),
             to: endOf(now, end),
-            onto: endOf(outermost(boxes, end) ?? now, end)
+            onto: endOf(outermost(boxes, end) ?? now, end),
+            side
         }))
-        : [{ id: edit.id, from: was, to: now, onto: nearestTo(was, boxes) ?? now }]
+        : [{ id: edit.id, from: was, to: now, onto: nearestTo(was, boxes) ?? now, side }]
 
     return { was, now, arrows }
 }
@@ -484,12 +492,13 @@ export const EditView = ({ edit, shape, deletedOn, tolerance, focus, atRoot, rin
                     <rect key={`${box.x} ${box.y}`} {...box} {...formerPlace} opacity={outline} />
                 ))}
 
-                {replacement.arrows.map(({ id, from, to, onto }) => (
+                {replacement.arrows.map(({ id, from, to, onto, side }) => (
                     <Arrow
                         key={id}
                         from={from}
                         to={to}
                         onto={onto}
+                        side={side}
                         glow={glow}
                         outline={outline}
                         onClick={onClick}
