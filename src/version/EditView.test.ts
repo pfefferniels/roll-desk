@@ -7,7 +7,6 @@ import {
 import { svg } from '../canvas/units'
 import { expression, fixtureEdition, hole } from '../edition/editionFixture'
 import { lanesOf, rollGeometry } from '../canvas/rollGeometry'
-import { arrowLine } from '../geometry/arrow'
 
 const note = (id: string): Note => ({ type: 'note', id, pitch: 60, carriers: [assignReference(`hole-${id}`)] })
 
@@ -216,6 +215,12 @@ describe('the arrows of an edit that puts one thing in the place of another', ()
         }
     }
 
+    /** Where the line of an arrow sets out. */
+    const startOf = (d: string): [number, number] => {
+        const [x, y] = (d.match(/-?\d+(\.\d+)?/g) ?? []).map(Number)
+        return [x ?? NaN, y ?? NaN]
+    }
+
     const boxOf = (symbol: Expression, edition: Edition) => {
         const box = getSymbolBBox(symbol, edition, translation)
         if (!box) throw new Error(`${symbol.id} has nowhere to be drawn`)
@@ -236,25 +241,38 @@ describe('the arrows of an edit that puts one thing in the place of another', ()
 
         const replacement = replacementOf(edit, edition, translation)
         const [arrow] = replacement?.arrows ?? []
+        const origin = boxOf(was.symbol, edition)
         const target = boxOf(moved.symbol, edition)
 
         it('are one arrow, to the command of the same kind', () => {
             expect(replacement?.arrows).toHaveLength(1)
             expect(replacement?.now).toEqual(target)
-            expect(arrow?.to).toEqual(endOf(target, 'onset'))
-            expect(arrow?.onto).toEqual(endOf(target, 'onset'))
+            expect(arrow?.line.head.x).toBeGreaterThan(target.x)
+            expect(arrow?.line.head.x).toBeLessThan(add(target.x, target.width))
         })
 
-        it('rise over the lane from the old onset and come down on the new one', () => {
-            const { d, head, angle } = arrowLine(arrow!.from, arrow!.to, arrow!.onto, arrow!.side)
+        it('rise over the lane in an arc from the old onset and come down on the new one', () => {
+            const { d, head, angle, run } = arrow!.line
+            const [startX, startY] = startOf(d)
 
-            expect(arrow?.side).toBe('over')
-            expect(d.startsWith(`M ${boxOf(was.symbol, edition).x} `)).toBe(true)
-            expect(head.x).toBeCloseTo(target.x, 6)
+            expect(run).toBeUndefined()
+            expect(startX).toBeGreaterThan(origin.x)
+            expect(startX).toBeLessThan(add(origin.x, origin.width))
+            expect(startY).toBeLessThan(origin.y)
             expect(head.y).toBeLessThan(target.y)
             expect(head.y).toBeGreaterThan(target.y - target.height)
             expect(angle).toBeGreaterThan(0)
             expect(angle).toBeLessThan(90)
+        })
+
+        it('swing under the lane instead where something is punched over it on the way', () => {
+            const over = { ...origin, x: svg((origin.x + target.x) / 2), y: svg(origin.y - origin.height) }
+            const [under] = replacementOf(edit, edition, translation, translation, undefined, [over])?.arrows ?? []
+            const [, startY] = startOf(under!.line.d)
+
+            expect(under?.line.run).toBeUndefined()
+            expect(startY).toBeGreaterThan(add(origin.y, origin.height))
+            expect(under?.line.head.y).toBeGreaterThan(add(target.y, target.height))
         })
 
         it('leave alone the command inserted for its own sake', () => {
@@ -276,28 +294,31 @@ describe('the arrows of an edit that puts one thing in the place of another', ()
 
         expect(replacement?.was).toEqual(boxOf(was.symbol, edition))
         expect(replacement?.now).toEqual(boxOf(moved.symbol, edition))
-        expect(replacement?.arrows.map(({ side }) => side)).toEqual(['over'])
+        expect(replacement?.arrows).toHaveLength(1)
+        expect(replacement?.arrows[0]?.line.head.y).toBeLessThan(replacement!.now.y)
     })
 
     /**
      * A crescendo shifted as a whole, as `shift-to-metrical-accent` does:
      * both of its commands have their like, so the arrow joins the pair
-     * that was to the pair that is. It keeps under the two lanes they
-     * take up, since over the first command lies the lane of the second.
+     * that was to the pair that is. With the roll's commands in its way
+     * it keeps under the two lanes they take up, since over the first
+     * command lies the lane of the second.
      */
     it('join the whole of the old to the whole of the new where each command has its like', () => {
         const held = [punched('was-on', 'SlowCrescendoOn', 1964, 1970), punched('was-off', 'SlowCrescendoOff', 1986, 1991)]
         const shifted = [punched('on', 'SlowCrescendoOn', 1931, 1937), punched('off', 'SlowCrescendoOff', 1953, 1958)]
         const { edit, edition } = editing(held, shifted)
 
-        const replacement = replacementOf(edit, edition, translation)
+        const punchedThere = [...held, ...shifted].map(({ symbol }) => boxOf(symbol, edition))
+        const replacement = replacementOf(edit, edition, translation, translation, undefined, punchedThere)
         const [first, last] = shifted.map(({ symbol }) => boxOf(symbol, edition))
 
         expect(replacement?.arrows).toHaveLength(1)
         expect(replacement?.now.x).toBe(first!.x)
         expect(add(replacement!.now.x, replacement!.now.width)).toBeCloseTo(add(last!.x, last!.width), 6)
         expect(replacement?.now.height).toBe(add(first!.height, last!.height))
-        expect(replacement?.arrows[0]?.side).toBe('under')
+        expect(replacement?.arrows[0]?.line.head.y).toBeGreaterThan(add(replacement!.now.y, replacement!.now.height))
     })
 
     it('are none where the edit only inserts', () => {

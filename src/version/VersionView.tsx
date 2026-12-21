@@ -11,7 +11,7 @@ import { EditionContext } from "../edition/EditionContext"
 import { Ground } from "../canvas/Ground"
 import { Blocks } from "../canvas/Blocks"
 import { BlockEdges } from "../canvas/BlockEdges"
-import { EditView, Focus, getEditBBoxes, hullBoxesOf, stretchOf, useDeletedIn } from "./EditView"
+import { editBoxes, EditView, Focus, getEditBBoxes, getSymbolBBox, hullBoxesOf, stretchOf, useDeletedIn } from "./EditView"
 import { usePiano } from "react-pianosound"
 import { useSelection } from "../desk/SelectionContext"
 import { usePinchZoom } from "../canvas/usePinchZoom"
@@ -22,7 +22,7 @@ import { derivationToleranceOf } from "../edition/collationTolerance"
 import { placeAt, Svg, svg } from "../canvas/units"
 import { cornersOf } from "../geometry/drawing"
 import { getBoundingBox } from "../geometry/getBoundingBox"
-import { Box as DrawnBox } from "../canvas/rollGeometry"
+import { beyondTheBlocks, Box as DrawnBox } from "../canvas/rollGeometry"
 import { stacked } from "./stacking"
 import { bringIntoView, editWords, inRollOrder, Shown, Standing, Step, stepIn, symbolWords, tellCursor } from "./rollCursor"
 import { laneMeaning } from "./laneMeaning"
@@ -224,6 +224,20 @@ export const VersionView = ({ version, problems, emulationOptions, onClick, onRe
         }))),
         [version, edition, parent, translation, deletedIn]
     )
+
+    // What an edit's arrow keeps clear of where it can: every perforation
+    // the version holds, the former place of every one it does away with,
+    // and the paper beyond the blocks, where the dynamics are drawn.
+    const obstacles = useMemo(() => {
+        if (!edition || !parent) return []
+
+        const beyond = { x: svg(-1e6), width: svg(1e9) }
+        return [
+            ...snapshot.flatMap(symbol => getSymbolBBox(symbol, edition, translation) ?? []),
+            ...editsOf(version).flatMap(edit => editBoxes(edit, edition, translation, deletedIn).deletions),
+            ...beyondTheBlocks(translation).map(band => ({ ...beyond, ...band }))
+        ]
+    }, [snapshot, version, edition, parent, translation, deletedIn])
 
     // The keyboard's cursor, which the arrow keys take along the roll from
     // symbol to symbol and, with Shift, from edit to edit, showing what the
@@ -464,6 +478,7 @@ export const VersionView = ({ version, problems, emulationOptions, onClick, onRe
                     deletedOn={deletedOn}
                     tolerance={derivationToleranceOf(version)}
                     focus={focusOf(edit)}
+                    obstacles={obstacles}
                     atRoot={!parent}
                     rings={rings}
                     onClick={() => onClick(edit)}

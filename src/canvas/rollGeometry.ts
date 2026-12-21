@@ -128,6 +128,26 @@ export const atLeastVisible = (box: Box): Box => ({
  */
 export const marginLanes = 2
 
+/**
+ * The stripes of the drawing that belong to no block of the bar: the
+ * paper above the first, between each two, and below the last. What is
+ * drawn of the roll keeps to the blocks, and these are where the rest
+ * of the desk is drawn, the dynamics among it.
+ */
+export const beyondTheBlocks = ({ areas, areaBand }: Pick<RollGeometry, 'areas' | 'areaBand'>): Band[] => {
+    const far = svg(1e6)
+    const blocks = areas.map(areaBand).sort((a, b) => a.y - b.y)
+
+    // Each stripe runs from the bottom of one block to the top of the next.
+    const tops = [scale(far, -1), ...blocks.map(({ y, height }) => add(y, height))]
+    const bottoms = [...blocks.map(({ y }) => y), far]
+
+    return tops.flatMap((from, at) => {
+        const to = bottoms[at]
+        return to !== undefined && to > from ? [{ y: from, height: subtract(to, from) }] : []
+    })
+}
+
 /** One block of the bar, once it is known where it starts and how tall it is. */
 interface Block {
     area: TrackArea

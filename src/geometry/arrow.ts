@@ -1,5 +1,5 @@
 import { add, distance, max, min, scale, subtract } from 'linked-rolls'
-import { along, apart, Box, minus, perpendicular, plus, Point, point, times, unit } from './drawing'
+import { along, apart, Box, minus, padded, perpendicular, plus, Point, point, times, unit } from './drawing'
 import { Degrees, degrees, Svg, svg } from '../canvas/units'
 
 export type { Point }
@@ -17,6 +17,42 @@ export interface ArrowLine {
 
     /** Which way the head points, as an SVG rotation. */
     angle: Degrees
+
+    /**
+     * The stretch the line runs straight along the roll, as a box with
+     * no thickness, for another arrow not to run along. Only a move that
+     * could not be drawn as one arc has one, see `alongTheRoll`.
+     */
+    run?: Boxed
+}
+
+/** One end of a thing on the roll: where it begins, and where it ends. */
+export type End = 'onset' | 'offset'
+
+/** A box taken at one of its ends, with no width of its own. */
+export const endOf = (box: Boxed, end: End): Boxed =>
+    ({ ...box, x: end === 'onset' ? box.x : add(box.x, box.width), width: svg(0) })
+
+/** What an arrow is told of its surroundings. */
+export interface Surroundings {
+    /** The end of the two things the arrow is about, where it is not about the whole of them. */
+    end?: End
+
+    /** The one thing the arrow lands on where `to` is drawn round several. */
+    onto?: Boxed
+
+    /** What else is drawn on the roll, which a move along it keeps clear of as far as it can. */
+    obstacles?: readonly Boxed[]
+
+    /** The things the arrow joins. They are among the obstacles, and are none to it. */
+    joined?: readonly Boxed[]
+
+    /**
+     * The runs of the arrows drawn beside this one, see `ArrowLine`. It
+     * may cross those arrows, but its own run may not lie along one of
+     * theirs, where the two could no longer be told apart.
+     */
+    beside?: readonly Boxed[]
 }
 
 /**
@@ -130,15 +166,65 @@ export const inOneLane = (from: Boxed, to: Boxed): boolean =>
 const movedAlongTheRoll = (from: Boxed, to: Boxed): boolean =>
     inOneLane(from, to) && distance(from.x, to.x) >= LEAST_MOVE
 
-/** Which side of its lane the arrow of a move along the roll takes. */
-export type Side = 'over' | 'under'
-
-/** The onset of a command with a little air on one side of it, which is where a move is drawn from. */
-const beside = (box: Boxed, side: Side): Point =>
-    point(box.x, side === 'over' ? subtract(box.y, GAP) : add(add(box.y, box.height), GAP))
+/** How near a thing may come to a line before the line runs into it. */
+const TOUCH = svg(1)
 
 /**
- * How far an arrow swings out of the lane: some of the same bow whatever
+ * How far in from its end a move along the roll stands on a command, as
+ * far as the command is long enough. An arrow standing on the very edge
+ * would stand as much on whatever ends or begins beside it.
+ */
+const FOOTING = svg(4)
+
+/** A box taken where a move about one of its ends stands on it, so far in from that end. */
+const footOf = (box: Boxed, end: End, inwards: Svg): Boxed => ({
+    ...box,
+    x: end === 'onset' ? add(box.x, inwards) : subtract(add(box.x, box.width), inwards),
+    width: svg(0)
+})
+
+/** How many heights a move is tried at, on either side of its lane. */
+const HEIGHTS = 3
+
+/** How many straight pieces a curve is cut into, to see what it runs into. */
+const PIECES = 12
+
+/** Which way out of its lane a move goes: over it, or under it. */
+type Out = -1 | 1
+
+const ways: readonly Out[] = [-1, 1]
+
+/**
+ * A way a move along the roll may take: the line, and the short straight
+ * pieces it is cut into, each as the box it runs over.
+ */
+interface Way {
+    line: ArrowLine
+    pieces: Boxed[]
+}
+
+/** Where a move leaves a box and where it arrives at one: a little air off the edge it goes out by. */
+const beside = (box: Boxed, out: Out): Point =>
+    point(box.x, out < 0 ? subtract(box.y, GAP) : add(add(box.y, box.height), GAP))
+
+/** A straight stretch between two points, as the box with no thickness it runs over. */
+const spanned = (a: Point, b: Point): Boxed => ({
+    x: min(a.x, b.x),
+    y: min(a.y, b.y),
+    width: distance(a.x, b.x),
+    height: distance(a.y, b.y)
+})
+
+/** A curve from one point to another, bent towards a third, cut into straight pieces. */
+const cutUp = (start: Point, control: Point, end: Point): Boxed[] => {
+    const at = (t: number): Point =>
+        plus(plus(times(start, (1 - t) ** 2), times(control, 2 * t * (1 - t))), times(end, t ** 2))
+
+    return Array.from({ length: PIECES }, (_, piece) => spanned(at(piece / PIECES), at((piece + 1) / PIECES)))
+}
+
+/**
+ * How far an arc swings out of the lane: some of the same bow whatever
  * the move, and, where the move is too short to give the arrow a length
  * of its own, as much as the arrow needs to be seen and hit.
  */
@@ -147,24 +233,157 @@ const swingOf = (span: Svg): Svg => max(
     svg(Math.sqrt(Math.max(0, LEAST_LENGTH ** 2 - span ** 2)))
 )
 
+/** A move drawn as one arc, swinging so far out of the lane on one side of it. */
+const arc = (from: Boxed, to: Boxed, out: Out, swing: Svg): Way => {
+    const start = beside(from, out)
+    const tip = beside(to, out)
+    const middle = times(plus(start, tip), 0.5)
+    const control = point(middle.x, add(middle.y, scale(swing, out)))
+
+    return { line: curved(start, control, tip), pieces: cutUp(start, control, tip) }
+}
+
+/**
+ * A move put together from two arcs and what lies between them: out of
+ * the lane in a quarter turn, straight along the roll, and in a quarter
+ * turn back onto the new onset, which it comes down on squarely.
+ *
+ * It keeps to the lane only where it leaves and arrives, and runs along
+ * the middle of a row of lanes, between the perforations of the rows on
+ * either side of it. That takes it past what a single arc, sweeping
+ * across those rows, would run into.
+ */
+const arch = (from: Boxed, to: Boxed, out: Out, rise: Svg): Way => {
+    const start = beside(from, out)
+    const tip = beside(to, out)
+    const level = add(out < 0 ? from.y : add(from.y, from.height), scale(rise, out))
+
+    const ahead = tip.x < start.x ? -1 : 1
+    const turn = min(scale(distance(start.x, tip.x), 0.5), distance(level, start.y))
+    const leaving = point(add(start.x, scale(turn, ahead)), level)
+    const arriving = point(subtract(tip.x, scale(turn, ahead)), level)
+    const shaftEnd = point(tip.x, add(tip.y, scale(HEAD, out)))
+
+    const up = point(start.x, level)
+    const down = point(tip.x, level)
+    const run = spanned(leaving, arriving)
+
+    return {
+        line: {
+            d: [
+                `M ${start.x} ${start.y}`,
+                `Q ${up.x} ${up.y} ${leaving.x} ${leaving.y}`,
+                `L ${arriving.x} ${arriving.y}`,
+                `Q ${down.x} ${down.y} ${shaftEnd.x} ${shaftEnd.y}`
+            ].join(' '),
+            head: tip,
+            angle: degrees(-90 * out),
+            run
+        },
+        pieces: [...cutUp(start, up, leaving), run, ...cutUp(arriving, down, tip)]
+    }
+}
+
+/**
+ * The ways a move may take, in the order they are preferred in: as one
+ * arc before anything put together, low before high, and over the lane
+ * before under it.
+ *
+ * The arcs grow by a lane at a time. What is put together runs along
+ * the middle of a row, the nearest being the first that leaves the head
+ * room to come down.
+ */
+const waysOf = (from: Boxed, to: Boxed): Way[] => {
+    const span = distance(from.x, to.x)
+    const row = from.height > 0 ? from.height : GAP
+    const heights = Array.from({ length: HEIGHTS }, (_, height) => height)
+
+    const least = add(add(GAP, HEAD), GAP)
+    const first = Math.max(0, Math.ceil(least / row - 0.5))
+
+    return [
+        ...heights.flatMap(height => ways.map(out => arc(from, to, out, add(swingOf(span), scale(row, height))))),
+        ...heights.flatMap(height => ways.map(out => arch(from, to, out, scale(row, first + height + 0.5))))
+    ]
+}
+
+const meet = (a: Boxed, b: Boxed): boolean =>
+    a.x <= add(b.x, b.width) && b.x <= add(a.x, a.width)
+    && a.y <= add(b.y, b.height) && b.y <= add(a.y, a.height)
+
+const same = (a: Boxed, b: Boxed): boolean =>
+    a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height
+
+/** The least box round all of these. */
+const around = (boxes: readonly Boxed[]): Boxed => {
+    const left = boxes.map(({ x }) => x).reduce(min)
+    const top = boxes.map(({ y }) => y).reduce(min)
+    return {
+        x: left,
+        y: top,
+        width: subtract(boxes.map(({ x, width }) => add(x, width)).reduce(max), left),
+        height: subtract(boxes.map(({ y, height }) => add(y, height)).reduce(max), top)
+    }
+}
+
+/** How many of the things a line comes within reach of. */
+const met = (pieces: readonly Boxed[], things: readonly Boxed[], reach: Svg): number =>
+    things.filter(thing => {
+        const about = padded(thing, reach)
+        return pieces.some(piece => meet(piece, about))
+    }).length
+
+/** Whether a line runs along the run of one of the arrows drawn beside it. */
+const follows = ({ run }: ArrowLine, others: readonly Boxed[]): boolean =>
+    run !== undefined && others.some(other => meet(run, padded(other, GAP)))
+
+/**
+ * The way on which a move runs into least of what is drawn on the roll.
+ * Among those that run into as little, one arc is taken before anything
+ * put together, then the way that keeps a little air from everything
+ * else, and then the first in the order `waysOf` prefers them in.
+ */
+const clearestWay = (from: Boxed, to: Boxed, { obstacles = [], joined = [], beside = [] }: Surroundings): Way => {
+    const [simplest, ...others] = waysOf(from, to)
+    if (!simplest) throw new Error('a move along the roll has no way to take')
+    if (!obstacles.length && !beside.length) return simplest
+
+    // Only what lies about the move can be in its way, and the roll holds thousands of things.
+    const candidates = [simplest, ...others]
+    const about = padded(around(candidates.flatMap(({ pieces }) => pieces)), max(GAP, TOUCH))
+    const things = obstacles.filter(thing => meet(thing, about) && !joined.some(end => same(end, thing)))
+
+    const [clearest] = candidates
+        .map(way => ({
+            way,
+            touched: met(way.pieces, things, TOUCH) + (follows(way.line, beside) ? 1 : 0),
+            puttogether: way.line.run ? 1 : 0,
+            neared: met(way.pieces, things, GAP)
+        }))
+        // a stable sort, so the order the ways are preferred in decides what this does not
+        .sort((a, b) => a.touched - b.touched || a.puttogether - b.puttogether || a.neared - b.neared)
+
+    return clearest?.way ?? simplest
+}
+
 /**
  * The arrow for a command that kept its lane and only moved along the
- * roll: up from the old onset, over the lane, and down onto the new
- * one, as every other arrow comes down on what it points at.
+ * roll: out of the lane at the old onset, in an arc beside it, and back
+ * into the lane onto the new one.
  *
  * It joins the onsets rather than the boxes, since what such an edit
- * says is that this began there and begins here now, and it runs beside
- * the lane rather than in it, where it would lie over the very
- * perforations it is about. Where there is no room over the lane it
- * hangs under it instead, see `Side`.
+ * says is that this began there and begins here now, or the offsets
+ * where it is about those, and it runs beside the lane rather than in
+ * it, where it would lie over the very perforations it is about. Which
+ * side it takes and how far it swings out is whatever keeps it clearest
+ * of the rest of the roll, and where no arc gets through, it is put
+ * together from two, see `clearestWay`.
  */
-const alongTheRoll = (from: Boxed, to: Boxed, side: Side): ArrowLine => {
-    const start = beside(from, side)
-    const tip = beside(to, side)
-    const middle = times(plus(start, tip), 0.5)
-    const swing = scale(swingOf(distance(start.x, tip.x)), side === 'over' ? -1 : 1)
+const alongTheRoll = (before: Boxed, after: Boxed, end: End, surroundings: Surroundings): ArrowLine => {
+    // as far in on the one as on the other, so that the arrow is as long as the move
+    const inwards = min(FOOTING, scale(min(before.width, after.width), 0.5))
 
-    return curved(start, point(middle.x, add(middle.y, swing)), tip)
+    return clearestWay(footOf(before, end, inwards), footOf(after, end, inwards), surroundings).line
 }
 
 /**
@@ -219,8 +438,21 @@ const intoThePlaceOf = (from: Boxed, to: Boxed, onto: Boxed): ArrowLine => {
  * from points at the middle of what it is given, so it is given `onto`,
  * the box of one of them, where `to` is not one already.
  */
-export const arrowLine = (from: Boxed, to: Boxed, onto: Boxed = to, side: Side = 'over'): ArrowLine =>
-    movedAlongTheRoll(from, to) ? alongTheRoll(from, to, side) : intoThePlaceOf(from, to, onto)
+export const arrowLine = (from: Boxed, to: Boxed, surroundings: Surroundings = {}): ArrowLine => {
+    const { end, onto } = surroundings
+    const about = { joined: [from, to], ...surroundings }
+
+    if (!end) {
+        return movedAlongTheRoll(from, to)
+            ? alongTheRoll(from, to, 'onset', about)
+            : intoThePlaceOf(from, to, onto ?? to)
+    }
+
+    const [was, now] = [endOf(from, end), endOf(to, end)]
+    return movedAlongTheRoll(was, now)
+        ? alongTheRoll(from, to, end, about)
+        : intoThePlaceOf(was, now, onto ?? now)
+}
 
 /** The head, as a triangle whose tip is the origin and which points along +x. */
 export const headPoints = (): string => {

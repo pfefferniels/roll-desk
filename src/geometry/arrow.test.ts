@@ -117,7 +117,7 @@ describe('the arrow between two things on the roll', () => {
     it('comes down on the one thing it is given to land on, where what it points at is drawn round several', () => {
         const around = box(100, 200, 200, 20)
         const one = box(260, 210, 40, 10)
-        const { head } = arrowLine(box(180, 210, 20, 10), around, one)
+        const { head } = arrowLine(box(180, 210, 20, 10), around, { onto: one })
 
         expect(head.x).toBeCloseTo(centreOf(one).x, 6)
         expect(head.x).not.toBeCloseTo(centreOf(around).x, 6)
@@ -167,56 +167,146 @@ describe('the arrow between two things on the roll', () => {
 describe('the arrow for a command that kept its lane', () => {
     const before = box(100, 200, 200, 10)
     const after = box(120, 200, 200, 10)
+    const lane = add(before.y, before.height)
 
-    it('runs from the old onset to the new one, however far the two overlap', () => {
+    it('runs from the old onset to the new one, a little in from the edge, however far the two overlap', () => {
         const { d, head } = arrowLine(before, after)
 
-        expect(startOf(d).x).toBeCloseTo(before.x, 6)
-        expect(head.x).toBeCloseTo(after.x, 6)
+        expect(startOf(d).x).toBeGreaterThan(before.x)
+        expect(startOf(d).x).toBeLessThan(before.x + 5)
+        expect(head.x - startOf(d).x).toBeCloseTo(after.x - before.x, 6)
     })
 
-    it('rises over the lane, clear of the perforations it speaks about, and comes down on the new onset', () => {
+    it('is as long as the move where one of the two is too short to stand far in on', () => {
+        const short = box(120, 200, 2, 10)
+        const { d, head } = arrowLine(before, short)
+
+        expect(startOf(d).x).toBeCloseTo(before.x + 1, 6)
+        expect(head.x).toBeCloseTo(short.x + 1, 6)
+    })
+
+    it('joins the offsets where it is about those', () => {
+        const longer = box(100, 200, 260, 10)
+        const { d, head } = arrowLine(before, longer, { end: 'offset' })
+
+        expect(startOf(d).x).toBeLessThan(300)
+        expect(startOf(d).x).toBeGreaterThan(295)
+        expect(head.x - startOf(d).x).toBeCloseTo(60, 6)
+    })
+
+    it('rises over the lane in one arc, clear of the perforations it speaks about, and comes down on the new onset', () => {
         const line = arrowLine(before, after)
 
+        expect(line.run).toBeUndefined()
         expect(startOf(line.d).y).toBeLessThan(before.y)
         expect(line.head.y).toBeLessThan(after.y)
+        expect(line.head.y).toBeGreaterThan(after.y - 5)
         expect(halfWayOf(line).y).toBeLessThan(startOf(line.d).y)
         expect(line.angle).toBeGreaterThan(0)
         expect(line.angle).toBeLessThan(180)
     })
 
-    /** A pair of commands takes two lanes, and over the first of them lies the second. */
-    it('hangs under the lane instead where it is told there is no room over it', () => {
-        const line = arrowLine(before, after, after, 'under')
-        const lane = add(after.y, after.height)
+    it('swings the same way whichever way along the roll the command went', () => {
+        const back = arrowLine(after, before)
 
-        expect(startOf(line.d).x).toBeCloseTo(before.x, 6)
-        expect(line.head.x).toBeCloseTo(after.x, 6)
-        expect(startOf(line.d).y).toBeGreaterThan(lane)
-        expect(line.head.y).toBeGreaterThan(lane)
-        expect(halfWayOf(line).y).toBeGreaterThan(startOf(line.d).y)
+        expect(halfWayOf(back).y).toBeCloseTo(halfWayOf(arrowLine(before, after)).y, 6)
+        expect(back.head.x).toBeLessThan(startOf(back.d).x)
     })
 
-    it('swings the same way whichever way along the roll the command went', () => {
-        expect(halfWayOf(arrowLine(after, before)).y)
-            .toBeCloseTo(halfWayOf(arrowLine(before, after)).y, 6)
-        expect(halfWayOf(arrowLine(after, before, before, 'under')).y)
-            .toBeCloseTo(halfWayOf(arrowLine(before, after, after, 'under')).y, 6)
+    describe('given what else is drawn on the roll', () => {
+        /** Something in the row over the lane, between the two onsets. */
+        const above = box(108, 180, 6, 10)
+        /** The same in the row under the lane. */
+        const below = box(108, 220, 6, 10)
+
+        it('swings under the lane where something stands in its way over it', () => {
+            const line = arrowLine(before, after, { obstacles: [above] })
+
+            expect(line.run).toBeUndefined()
+            expect(startOf(line.d).y).toBeGreaterThan(lane)
+            expect(line.head.y).toBeGreaterThan(lane)
+            expect(halfWayOf(line).y).toBeGreaterThan(startOf(line.d).y)
+        })
+
+        it('swings further out where that takes it over what is in its way', () => {
+            // low over the lane and under it, but only as far out as the arc swings at its least
+            const low = [box(112, 184, 4, 4), box(112, 222, 4, 4)]
+            const least = arrowLine(before, after)
+            const line = arrowLine(before, after, { obstacles: low })
+
+            expect(line.run).toBeUndefined()
+            expect(halfWayOf(line).y).toBeLessThan(halfWayOf(least).y - 4)
+        })
+
+        it('is put together from two arcs where no single arc gets through', () => {
+            const line = arrowLine(before, after, { obstacles: [above, below] })
+
+            // out of the lane, along the middle of a row clear of both, and straight down on the new onset
+            expect(line.run?.y).toBe(165)
+            expect(line.run?.height).toBe(0)
+            expect(startOf(line.d).y).toBeLessThan(before.y)
+            expect(line.head.x - startOf(line.d).x).toBeCloseTo(after.x - before.x, 6)
+            expect(line.angle).toBe(90)
+            expect(endOf(line.d).x).toBeCloseTo(line.head.x, 6)
+            expect(endOf(line.d).y).toBeLessThan(line.head.y)
+        })
+
+        it('keeps to one arc, on the side with less in its way, where nothing gets through', () => {
+            const column = [box(108, 150, 6, 50), box(112, 150, 2, 50)]
+            const line = arrowLine(before, after, { obstacles: [...column, box(108, 210, 6, 50)] })
+
+            expect(line.run).toBeUndefined()
+            expect(startOf(line.d).y).toBeGreaterThan(lane)
+        })
+
+        it('takes no notice of what lies off its way', () => {
+            const line = arrowLine(before, after, { obstacles: [box(400, 180, 6, 10), box(108, 100, 6, 10)] })
+
+            expect(line).toEqual(arrowLine(before, after))
+        })
+
+        /** The two it joins are drawn on the roll like everything else, and are handed over with it. */
+        it('takes none of what it joins', () => {
+            const line = arrowLine(before, after, { obstacles: [before, after] })
+
+            expect(line).toEqual(arrowLine(before, after))
+        })
+
+        it('is kept from what comes too near to tell apart, where that decides nothing else', () => {
+            // not in the way over the lane, but within a hair of where the arc leaves it
+            const beside = box(100, 190, 2.5, 10)
+            const line = arrowLine(before, after, { obstacles: [beside] })
+
+            expect(line.run).toBeUndefined()
+            expect(startOf(line.d).y).toBeGreaterThan(lane)
+        })
+
+        it('does not run along the arrow drawn beside it, where both are put together', () => {
+            const first = arrowLine(before, after, { obstacles: [above, below] })
+            const second = arrowLine(before, after, {
+                obstacles: [above, below],
+                beside: first.run ? [first.run] : []
+            })
+
+            expect(second.run?.y).toBe(245)
+            expect(startOf(second.d).y).toBeGreaterThan(lane)
+            expect(second.angle).toBe(-90)
+        })
     })
 
     it('gives way to the arrow between the two boxes once the lane changes', () => {
         const repunched = box(120, 300, 200, 10)
-        const { head } = arrowLine(before, repunched)
+        const line = arrowLine(before, repunched)
 
-        expect(head.y).toBeLessThan(repunched.y)
-        expect(head.x).toBeGreaterThan(repunched.x + 1)
+        expect(startOf(line.d).y).toBeGreaterThanOrEqual(lane)
+        expect(line.head.y).toBeLessThan(repunched.y)
     })
 
     it('gives way to it as well where the command did not move', () => {
         const shortened = box(100, 200, 60, 10)
-        const { head } = arrowLine(before, shortened)
+        const line = arrowLine(before, shortened)
 
-        expect(head.y).toBeLessThan(shortened.y)
-        expect(head.x).toBeCloseTo(centreOf(shortened).x, 6)
+        expect(line.head.y).toBeLessThan(shortened.y)
+        expect(line.head.x).toBeCloseTo(centreOf(shortened).x, 6)
     })
 })

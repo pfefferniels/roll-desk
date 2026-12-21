@@ -1,15 +1,10 @@
 import { MouseEventHandler, SVGProps, useState } from "react";
-import { arrowLine, Boxed, headPoints, Side } from "../geometry/arrow";
+import { ArrowLine, headPoints } from "../geometry/arrow";
 import { Glow, glowRings, settling } from "../geometry/glow";
 
 type ArrowProps = {
-    /** Where the arrow comes from, and the place it points at. */
-    from: Boxed
-    to: Boxed
-    /** The one thing the arrow lands on where `to` is drawn round several, see `arrowLine`. */
-    onto?: Boxed
-    /** Which side of the lane a move along the roll is drawn on, see `arrowLine`. */
-    side?: Side
+    /** The line the arrow takes, see `arrowLine`. */
+    line: ArrowLine
     /** The halo drawn along the line, none by default. */
     glow?: Glow
     /** How plainly the line itself is drawn, fully by default. */
@@ -20,13 +15,13 @@ type ArrowProps = {
 
 /**
  * An arrow from one place on the roll to another, saying that the first
- * became the second. Its line is worked out in `helpers/arrow`, which
+ * became the second. Its line is worked out in `geometry/arrow`, which
  * holds up wherever the two ends fall.
  */
-export const Arrow = ({ from, to, onto, side, glow, outline = 1, onClick, svgProps }: ArrowProps) => {
+export const Arrow = ({ line, glow, outline = 1, onClick, svgProps }: ArrowProps) => {
     const [hover, setHover] = useState(false);
 
-    const { d, head, angle } = arrowLine(from, to, onto, side)
+    const { d, head, angle } = line
 
     return (
         <g
