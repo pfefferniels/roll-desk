@@ -15,7 +15,7 @@ export const note = (id: string, pitch: number, carrier: string): Note => ({
     carriers: [assignReference(carrier)]
 })
 
-const expression = (id: string, expressionType: string, carrier: string): Expression => ({
+export const expression = (id: string, expressionType: string, carrier: string): Expression => ({
     type: 'expression',
     id,
     expressionType,

@@ -172,9 +172,11 @@ const alongTheRoll = (from: Boxed, to: Boxed): ArrowLine => {
  * command rather than inside it, and every arrow keeps some of the
  * same bow whatever its length, so that a straight one is not taken for
  * a command. Where the two are so nearly one place that no arrow
- * between them could be read, one is drawn into the second from above.
+ * between them could be read, one is drawn from above into `onto`, the
+ * one thing it is to land on, which is the second itself unless that is
+ * drawn round several.
  */
-const intoThePlaceOf = (from: Boxed, to: Boxed): ArrowLine => {
+const intoThePlaceOf = (from: Boxed, to: Boxed, onto: Boxed): ArrowLine => {
     const fromMiddle = centreOf(from)
     const toMiddle = centreOf(to)
 
@@ -186,7 +188,7 @@ const intoThePlaceOf = (from: Boxed, to: Boxed): ArrowLine => {
     const usable = apart(onEdge.start, onEdge.tip) >= LEAST_LENGTH
         && !doublesBack(onEdge.start, onEdge.tip, fromMiddle, toMiddle)
 
-    const { start, tip } = usable ? onEdge : stub(to)
+    const { start, tip } = usable ? onEdge : stub(onto)
 
     const shaft = minus(tip, start)
     const bow = min(scale(apart(start, tip), BOW), MAX_BOW)
@@ -206,9 +208,14 @@ const intoThePlaceOf = (from: Boxed, to: Boxed): ArrowLine => {
  * Anything else took the place of what it replaced, lane and all, which
  * is what a repunching for another system does, and there the arrow
  * joins the two where they stand.
+ *
+ * Either end may be drawn round several things, and the middle of such
+ * a box may be bare paper between them. An arrow with nowhere to come
+ * from points at the middle of what it is given, so it is given `onto`,
+ * the box of one of them, where `to` is not one already.
  */
-export const arrowLine = (from: Boxed, to: Boxed): ArrowLine =>
-    movedAlongTheRoll(from, to) ? alongTheRoll(from, to) : intoThePlaceOf(from, to)
+export const arrowLine = (from: Boxed, to: Boxed, onto: Boxed = to): ArrowLine =>
+    movedAlongTheRoll(from, to) ? alongTheRoll(from, to) : intoThePlaceOf(from, to, onto)
 
 /** The head, as a triangle whose tip is the origin and which points along +x. */
 export const headPoints = (): string => {

@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { assignReference, CollationTolerance, Edit, Edition, editShapes, mm, Note } from 'linked-rolls'
-import { arrowId, beliefMarkAt, editLabel, endOf, endsThatMoved, hullId, Stretch, stretchOf } from './EditView'
+import { add, assignReference, CollationTolerance, Edit, Edition, editShapes, Expression, mm, Note, welteT100 } from 'linked-rolls'
+import {
+    arrowId, beliefMarkAt, editLabel, endOf, endsThatMoved, getSymbolBBox, hullId, replacementOf, Stretch, stretchOf,
+    Translation
+} from './EditView'
 import { svg } from '../canvas/units'
-import { fixtureEdition, hole } from '../edition/editionFixture'
+import { expression, fixtureEdition, hole } from '../edition/editionFixture'
+import { lanesOf, rollGeometry } from '../canvas/rollGeometry'
+import { arrowLine } from '../geometry/arrow'
 
 const note = (id: string): Note => ({ type: 'note', id, pitch: 60, carriers: [assignReference(`hole-${id}`)] })
 
@@ -160,5 +165,139 @@ describe('where the mark of an edit\'s belief sits', () => {
         ]
 
         expect(beliefMarkAt(boxes)).toEqual({ x: 40, y: 20 })
+    })
+})
+
+describe('the arrows of an edit that puts one thing in the place of another', () => {
+    const { bandOf } = rollGeometry(lanesOf(svg(3), svg(10)), svg(16), welteT100)
+    const translation: Translation = { bandOf, bar: welteT100, translateX: x => svg(x * 0.2) }
+
+    /** The lane the red bar reads a treble command on, which is where its hole is punched. */
+    const laneOf = (expressionType: string): number => {
+        const lane = welteT100.positionOf({ type: 'expression', scope: 'treble', expressionType })
+        if (lane === undefined) throw new Error(`the bar reads no ${expressionType}`)
+        return lane
+    }
+
+    const on = laneOf('SlowCrescendoOn')
+    const off = laneOf('SlowCrescendoOff')
+
+    /** A treble command with a hole of its own, on the lane the bar reads it on. */
+    const punched = (id: string, expressionType: string, from: number, to: number) => ({
+        symbol: expression(id, expressionType, `hole-${id}`),
+        hole: hole(`hole-${id}`, from, to, laneOf(expressionType))
+    })
+
+    /** An edition whose first version holds the commands given, and whose second makes the one edit. */
+    const editing = (
+        held: ReturnType<typeof punched>[],
+        inserted: ReturnType<typeof punched>[]
+    ): { edition: Edition, edit: Edit } => {
+        const edition = fixtureEdition()
+        const [copy] = edition.copies
+        const [first, second] = edition.versions
+        const edit: Edit = {
+            type: 'edit',
+            id: 'edit-b',
+            delete: held.map(({ symbol }) => symbol.id),
+            insert: inserted.map(({ symbol }) => symbol)
+        }
+
+        return {
+            edit,
+            edition: {
+                ...edition,
+                copies: [{ ...copy!, production: { produced: [...held, ...inserted].map(({ hole }) => hole) } }],
+                versions: [
+                    { ...first!, edits: [{ type: 'edit', id: 'edit-a', insert: held.map(({ symbol }) => symbol) }] },
+                    { ...second!, edits: [edit] }
+                ]
+            }
+        }
+    }
+
+    const boxOf = (symbol: Expression, edition: Edition) => {
+        const box = getSymbolBBox(symbol, edition, translation)
+        if (!box) throw new Error(`${symbol.id} has nowhere to be drawn`)
+        return box
+    }
+
+    /**
+     * Edit e75929f4 of WM 225: R2 moves a SlowCrescendoOn four
+     * centimetres on and puts a SlowCrescendoOff just before the place
+     * it leaves, so that the old place lies between the two it inserts.
+     * An arrow to the box round both pointed at the bare paper there.
+     */
+    describe('where it moves one command and inserts another beside the old place', () => {
+        const was = punched('was', 'SlowCrescendoOn', 5589.1, 5593.6)
+        const before = punched('off', 'SlowCrescendoOff', 5583.3, 5589)
+        const moved = punched('on', 'SlowCrescendoOn', 5627.4, 5633)
+        const { edit, edition } = editing([was], [before, moved])
+
+        const replacement = replacementOf(edit, edition, translation)
+        const [arrow] = replacement?.arrows ?? []
+        const target = boxOf(moved.symbol, edition)
+
+        it('are one arrow, to the command of the same kind', () => {
+            expect(replacement?.arrows).toHaveLength(1)
+            expect(replacement?.now).toEqual(target)
+            expect(arrow?.to).toEqual(endOf(target, 'onset'))
+            expect(arrow?.onto).toEqual(endOf(target, 'onset'))
+        })
+
+        it('run from under the old onset to under the new one', () => {
+            const { d, head } = arrowLine(arrow!.from, arrow!.to, arrow!.onto)
+            const lane = add(target.y, target.height)
+
+            expect(d.startsWith(`M ${boxOf(was.symbol, edition).x} `)).toBe(true)
+            expect(head.x).toBeCloseTo(target.x, 6)
+            expect(head.y).toBeGreaterThan(lane)
+            expect(head.y).toBeLessThan(add(lane, target.height))
+        })
+
+        it('leave alone the command inserted for its own sake', () => {
+            const plain = boxOf(before.symbol, edition)
+
+            expect(off).not.toBe(on)
+            expect(replacement?.now.y).not.toBe(plain.y)
+            expect(replacement?.now.x).toBeGreaterThan(add(plain.x, plain.width))
+        })
+    })
+
+    /** Edit f1b495e7, a SlowCrescendoOff moved on its own, which was drawn rightly all along. */
+    it('join the two boxes where the edit deletes one command and inserts one', () => {
+        const was = punched('was', 'SlowCrescendoOff', 5640, 5645)
+        const moved = punched('off', 'SlowCrescendoOff', 5653.6, 5658.8)
+        const { edit, edition } = editing([was], [moved])
+
+        const replacement = replacementOf(edit, edition, translation)
+
+        expect(replacement?.was).toEqual(boxOf(was.symbol, edition))
+        expect(replacement?.now).toEqual(boxOf(moved.symbol, edition))
+    })
+
+    /**
+     * A crescendo shifted as a whole, as `shift-to-metrical-accent` does:
+     * both of its commands have their like, so the arrow joins the pair
+     * that was to the pair that is, under the two lanes they take up.
+     */
+    it('join the whole of the old to the whole of the new where each command has its like', () => {
+        const held = [punched('was-on', 'SlowCrescendoOn', 1964, 1970), punched('was-off', 'SlowCrescendoOff', 1986, 1991)]
+        const shifted = [punched('on', 'SlowCrescendoOn', 1931, 1937), punched('off', 'SlowCrescendoOff', 1953, 1958)]
+        const { edit, edition } = editing(held, shifted)
+
+        const replacement = replacementOf(edit, edition, translation)
+        const [first, last] = shifted.map(({ symbol }) => boxOf(symbol, edition))
+
+        expect(replacement?.arrows).toHaveLength(1)
+        expect(replacement?.now.x).toBe(first!.x)
+        expect(add(replacement!.now.x, replacement!.now.width)).toBeCloseTo(add(last!.x, last!.width), 6)
+        expect(replacement?.now.height).toBe(add(first!.height, last!.height))
+    })
+
+    it('are none where the edit only inserts', () => {
+        const { edit, edition } = editing([], [punched('on', 'SlowCrescendoOn', 100, 105)])
+
+        expect(replacementOf(edit, edition, translation)).toBeUndefined()
     })
 })

@@ -10,13 +10,14 @@ import { usePinchZoom } from "../canvas/usePinchZoom";
 import { Arrow } from "./Arrow";
 import { EditionContext } from "../edition/EditionContext";
 import { Box, boxOf, rollGeometry, Translation } from "../canvas/rollGeometry";
-import { cornersOf, point, Point } from "../geometry/drawing";
+import { apart, cornersOf, middleOf, point, Point } from "../geometry/drawing";
 import { add, scale, subtract } from "linked-rolls";
 import { inOneLane } from "../geometry/arrow";
 import { Svg, svg } from "../canvas/units";
 import { glowReach, outlineStrength, settling } from "../geometry/glow";
 import { Arguable } from "../accounts/Arguable";
 import { ring } from "./stacking";
+import { counterpartsOf, Drawn } from "./counterparts";
 
 
 export type { Translation }
@@ -103,13 +104,15 @@ const deletedSymbolsOf = (edit: Edit, edition: Edition): AnySymbol[] =>
         .map(symbolId => symbolIn(edition, symbolId))
         .filter(symbol => !!symbol)
 
-interface EditBoxes {
-    insertions: Box[]
-    deletions: Box[]
-}
+/** The symbols among these that have a box to be drawn in, each with it. */
+const drawn = (symbols: readonly AnySymbol[], edition: Edition, translation: Translation): Drawn[] =>
+    symbols.flatMap(symbol => {
+        const box = getSymbolBBox(symbol, edition, translation)
+        return box ? [{ symbol, box }] : []
+    })
 
 /**
- * Where an edit is drawn, the boxes it inserts apart from the ones it
+ * The symbols an edit is drawn by, those it inserts apart from those it
  * deletes.
  *
  * What a version does away with is drawn where it stood, which for a
@@ -118,19 +121,31 @@ interface EditBoxes {
  * saying what became of them ought to start from the lane the red scale
  * put them in.
  */
+const drawnOf = (
+    edit: Edit,
+    edition: Edition,
+    translation: Translation,
+    deletedIn: Translation = translation
+) => ({
+    inserted: drawn(edit.insert ?? [], edition, translation),
+    deleted: drawn(deletedSymbolsOf(edit, edition), edition, deletedIn)
+})
+
+interface EditBoxes {
+    insertions: Box[]
+    deletions: Box[]
+}
+
+/** Where an edit is drawn, the boxes it inserts apart from the ones it deletes. */
 export const editBoxes = (
     edit: Edit,
     edition: Edition,
     translation: Translation,
     deletedIn: Translation = translation
-): EditBoxes => ({
-    insertions: (edit.insert ?? [])
-        .map(symbol => getSymbolBBox(symbol, edition, translation))
-        .filter(bbox => !!bbox),
-    deletions: deletedSymbolsOf(edit, edition)
-        .map(symbol => getSymbolBBox(symbol, edition, deletedIn))
-        .filter(bbox => !!bbox)
-})
+): EditBoxes => {
+    const { inserted, deleted } = drawnOf(edit, edition, translation, deletedIn)
+    return { insertions: inserted.map(({ box }) => box), deletions: deleted.map(({ box }) => box) }
+}
 
 /**
  * The boxes an edit's hull is drawn round: what it inserts, or what it
@@ -233,12 +248,100 @@ export const endOf = (box: Box, end: End): Box =>
 export const arrowId = (edit: Edit, end: End, drawn: readonly End[]): string =>
     drawn.length > 1 ? `${edit.id}-${end}` : edit.id
 
+/** The least box round all of these. */
+const around = (boxes: readonly Box[]): Box => getBoundingBox(boxes.flatMap(cornersOf))
+
+/** The one of these that reaches furthest at an end: the first to begin, or the last to end. */
+const outermost = (boxes: readonly Box[], end: End): Box | undefined =>
+    boxes.reduce<Box | undefined>((furthest, box) => {
+        if (!furthest) return box
+        const further = end === 'onset'
+            ? box.x < furthest.x
+            : add(box.x, box.width) > add(furthest.x, furthest.width)
+        return further ? box : furthest
+    }, undefined)
+
+/** The one of these whose middle lies nearest to the middle of a place. */
+const nearestTo = (place: Box, boxes: readonly Box[]): Box | undefined =>
+    boxes.reduce<Box | undefined>((nearest, box) =>
+        nearest && apart(middleOf(nearest), middleOf(place)) <= apart(middleOf(box), middleOf(place))
+            ? nearest
+            : box, undefined)
+
+/** An arrow an edit draws: its two ends, and the one symbol it lands on, see `arrowLine`. */
+export interface EditArrow {
+    id: string
+    from: Box
+    to: Box
+    onto: Box
+}
+
+/** How an edit that puts one thing in the place of another is drawn. */
+export interface Replacement {
+    /** The box round all that was done away with. */
+    was: Box
+    /** The box round what stands in its place. */
+    now: Box
+    arrows: EditArrow[]
+}
+
+/**
+ * The arrows of an edit that both inserts and deletes, or nothing where
+ * it does only one of the two.
+ *
+ * They run from what the edit deletes to what stands in its place, which
+ * is not all it inserts: only the counterparts of what it deleted, see
+ * `counterpartsOf`. An arrow to the box round every insertion would
+ * point at the bare paper between two of them wherever the old place
+ * lies there.
+ *
+ * Which ends the arrows are drawn at is read off the places themselves
+ * rather than off the edit's type: a command that kept its lane gets one
+ * at each end that the collation would have called a difference, and
+ * one that changed lane gets the arrow between the two boxes, since
+ * there it is the lane that moved.
+ */
+export const replacementOf = (
+    edit: Edit,
+    edition: Edition,
+    translation: Translation,
+    deletedIn: Translation = translation,
+    tolerance: CollationTolerance = defaultCollationTolerance
+): Replacement | undefined => {
+    const { inserted, deleted } = drawnOf(edit, edition, translation, deletedIn)
+    const standing = counterpartsOf(deleted, inserted)
+    if (!deleted.length || !standing.length) return undefined
+
+    const boxes = standing.map(({ box }) => box)
+    const was = around(deleted.map(({ box }) => box))
+    const now = around(boxes)
+
+    const moved = inOneLane(was, now)
+        ? endsThatMoved(
+            stretchOf(deleted.map(({ symbol }) => symbol), edition),
+            stretchOf(standing.map(({ symbol }) => symbol), edition),
+            tolerance
+        )
+        : []
+
+    const arrows = moved.length
+        ? moved.map(end => ({
+            id: arrowId(edit, end, moved),
+            from: endOf(was, end),
+            to: endOf(now, end),
+            onto: endOf(outermost(boxes, end) ?? now, end)
+        }))
+        : [{ id: edit.id, from: was, to: now, onto: nearestTo(was, boxes) ?? now }]
+
+    return { was, now, arrows }
+}
+
 /** How far the mark of an edit's belief is raised above what the edit touches. */
 const beliefMarkRise = svg(20)
 
 /** Where the mark of the belief an edit is held under sits: just above the right edge of what it touches. */
 export const beliefMarkAt = (boxes: readonly Box[]): Point => {
-    const { x, y, width } = getBoundingBox(boxes.flatMap(cornersOf))
+    const { x, y, width } = around(boxes)
     return point(add(x, width), subtract(y, beliefMarkRise))
 }
 
@@ -364,29 +467,14 @@ export const EditView = ({ edit, shape, deletedOn, tolerance, focus, atRoot, rin
     /**
      * An edit that both inserts and deletes puts one thing in the place
      * of another, and the arrow from the outline of the old to the new
-     * says that on its own. Hulls and a word as well would say it three
-     * times over, which on a transfer between systems is every
-     * expression on the roll.
-     *
-     * Which ends the arrows are drawn at is read off the places
-     * themselves rather than off the edit's type: a command that kept its
-     * lane gets one at each end that the collation would have called a
-     * difference, and one that changed lane gets the arrow between the
-     * two boxes, since there it is the lane that moved.
+     * says that on its own, see `replacementOf`. Hulls and a word as
+     * well would say it three times over, which on a transfer between
+     * systems is every expression on the roll.
      */
-    if (inserted > 0 && deleted > 0) {
-        const was = getBoundingBox(getHull(deletions).points)
-        const now = getBoundingBox(getHull(insertions).points)
+    const replacement = replacementOf(edit, edition, translation, deletedIn, tolerance)
 
-        const moved = inOneLane(was, now)
-            ? endsThatMoved(
-                stretchOf(deletedSymbolsOf(edit, edition), edition),
-                stretchOf(edit.insert ?? [], edition),
-                tolerance ?? defaultCollationTolerance
-            )
-            : []
-
-        const span = getBoundingBox([...cornersOf(was), ...cornersOf(now)])
+    if (replacement) {
+        const span = around([replacement.was, replacement.now])
         const { reach, outline } = lookOf(span.width, focus)
         const glow = { colour: shiftGlow, reach }
 
@@ -396,26 +484,16 @@ export const EditView = ({ edit, shape, deletedOn, tolerance, focus, atRoot, rin
                     <rect key={`${box.x} ${box.y}`} {...box} {...formerPlace} opacity={outline} />
                 ))}
 
-                {moved.length === 0 && (
+                {replacement.arrows.map(({ id, from, to, onto }) => (
                     <Arrow
-                        from={was}
-                        to={now}
+                        key={id}
+                        from={from}
+                        to={to}
+                        onto={onto}
                         glow={glow}
                         outline={outline}
                         onClick={onClick}
-                        svgProps={{ id: edit.id }}
-                    />
-                )}
-
-                {moved.map(end => (
-                    <Arrow
-                        key={end}
-                        from={endOf(was, end)}
-                        to={endOf(now, end)}
-                        glow={glow}
-                        outline={outline}
-                        onClick={onClick}
-                        svgProps={{ id: arrowId(edit, end, moved) }}
+                        svgProps={{ id }}
                     />
                 ))}
 

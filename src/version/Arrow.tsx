@@ -6,6 +6,8 @@ type ArrowProps = {
     /** Where the arrow comes from, and the place it points at. */
     from: Boxed
     to: Boxed
+    /** The one thing the arrow lands on where `to` is drawn round several, see `arrowLine`. */
+    onto?: Boxed
     /** The halo drawn along the line, none by default. */
     glow?: Glow
     /** How plainly the line itself is drawn, fully by default. */
@@ -19,10 +21,10 @@ type ArrowProps = {
  * became the second. Its line is worked out in `helpers/arrow`, which
  * holds up wherever the two ends fall.
  */
-export const Arrow = ({ from, to, glow, outline = 1, onClick, svgProps }: ArrowProps) => {
+export const Arrow = ({ from, to, onto, glow, outline = 1, onClick, svgProps }: ArrowProps) => {
     const [hover, setHover] = useState(false);
 
-    const { d, head, angle } = arrowLine(from, to)
+    const { d, head, angle } = arrowLine(from, to, onto)
 
     return (
         <g

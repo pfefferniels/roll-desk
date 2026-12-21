@@ -110,6 +110,21 @@ describe('the arrow between two things on the roll', () => {
         expect(startOf(d).x).toBeLessThan(head.x)
     })
 
+    /**
+     * A box drawn round two commands has bare paper at its middle, and
+     * an arrow coming down there would point at nothing.
+     */
+    it('comes down on the one thing it is given to land on, where what it points at is drawn round several', () => {
+        const around = box(100, 200, 200, 20)
+        const one = box(260, 210, 40, 10)
+        const { head } = arrowLine(box(180, 210, 20, 10), around, one)
+
+        expect(head.x).toBeCloseTo(centreOf(one).x, 6)
+        expect(head.x).not.toBeCloseTo(centreOf(around).x, 6)
+        expect(head.y).toBeLessThan(one.y)
+        expect(head.y).toBeGreaterThan(around.y)
+    })
+
     it('points its head the way the shaft arrives', () => {
         const down = arrowLine(box(100, 60, 200, 10), box(100, 450, 200, 10))
         const up = arrowLine(box(100, 450, 200, 10), box(100, 60, 200, 10))
