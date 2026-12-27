@@ -48,6 +48,9 @@ export const refusalToOpen = (fileName: string): string | undefined =>
 const migrated = (json: unknown): unknown =>
     json !== null && typeof json === 'object' ? migrate(json) : json
 
+/** The schema check, fetched the first time it is needed (see `checkedDocument`). */
+const schemaCheck = () => import('linked-rolls/validate')
+
 /**
  * A document read as `importJsonLd` will read it: migrated first, then
  * held against the schema. Judging the file as it stands would report an
@@ -60,7 +63,7 @@ const migrated = (json: unknown): unknown =>
  */
 export const checkedDocument = async (json: unknown): Promise<CheckedDocument> => {
     const document = migrated(json)
-    const { validate } = await import('linked-rolls/validate')
+    const { validate } = await schemaCheck()
     return {
         document,
         errors: validate(document)
@@ -72,11 +75,23 @@ export const checkedDocument = async (json: unknown): Promise<CheckedDocument> =
 const parsed = (text: string): Reading<unknown> =>
     attempted(() => JSON.parse(text) as unknown, reason => `This file could not be read as JSON: ${reason}`)
 
-/** The checked document a file's text holds, or why the desk takes none from it. */
+/**
+ * The checked document a file's text holds, or why the desk takes none from it.
+ *
+ * The check is fetched in a step of its own, so that a failed fetch is not put
+ * down to the file. An older browser remembers a failed fetch until the page is
+ * reloaded, hence the second half of the advice.
+ */
 export const readDocument = async (text: string): Promise<Reading<CheckedDocument>> => {
     const json = parsed(text)
-    return 'refusal' in json
-        ? json
+    if ('refusal' in json) return json
+
+    const check = await resolved(
+        schemaCheck,
+        reason => `The schema check could not be loaded, so this file was not opened and is untouched. Try again. If that does not help, save your work and reload the page. (${reason})`
+    )
+    return 'refusal' in check
+        ? check
         : resolved(
             () => checkedDocument(json.value),
             reason => `This file could not be brought up to the current format: ${reason}`

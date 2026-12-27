@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { asJsonLd, validate } from 'linked-rolls'
 import { Reading, checkedDocument, importedEdition, readDocument, refusalToOpen } from './importEdition'
 import { fixtureEdition } from './editionFixture'
@@ -87,6 +87,25 @@ describe('reading a file', () => {
         const nestedDeeperThanTheMigrationRecurses = '{"copies":'.repeat(depth) + '[]' + '}'.repeat(depth)
 
         expect(refusalIn(await readDocument(nestedDeeperThanTheMigrationRecurses))).toMatch(/current format/)
+    })
+})
+
+describe('reading a file while the schema check cannot be fetched', () => {
+    beforeEach(() => { vi.doMock('linked-rolls/validate', () => { throw new Error('offline') }) })
+    afterEach(() => { vi.doUnmock('linked-rolls/validate') })
+
+    it('says that the check could not be loaded, and nothing against the file', async () => {
+        const refusal = refusalIn(await readDocument(JSON.stringify(current())))
+
+        expect(refusal).toMatch(/schema check could not be loaded/)
+        expect(refusal).not.toMatch(/current format/)
+    })
+
+    it('reads the file when it is opened again and the check is there', async () => {
+        expect(refusalIn(await readDocument(JSON.stringify(current())))).toBeDefined()
+
+        vi.doUnmock('linked-rolls/validate')
+        expect(refusalIn(await readDocument(JSON.stringify(current())))).toBeUndefined()
     })
 })
 

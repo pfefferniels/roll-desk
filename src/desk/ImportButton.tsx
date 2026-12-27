@@ -48,6 +48,9 @@ export const ImportButton = ({ outlined }: ImportButtonProps) => {
         const file = event.target.files?.[0];
         if (!file) return;
 
+        // The input lets go of the file, so that choosing the same one again is a change too.
+        event.target.value = ''
+
         const refusal = refusalToOpen(file.name)
         if (refusal) {
             setMessage(refusal)
