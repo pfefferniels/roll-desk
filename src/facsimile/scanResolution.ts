@@ -13,7 +13,7 @@ import {
  * none of its own is read against this, on the assumption that it was
  * scanned the same way.
  */
-const assumedResolution = pixelsPerInch(300.25)
+export const assumedResolution = pixelsPerInch(300.25)
 
 const resolutionOf = (copy: RollCopy): Resolution =>
     copy.measurements.scanResolution?.value ?? assumedResolution

@@ -1,7 +1,7 @@
 import { ExpandLess, ExpandMore } from "@mui/icons-material";
 import { Alert, Box, Button, CircularProgress, DialogTitle, DialogContent, Dialog, DialogActions, FormControl, InputLabel, LinearProgress, MenuItem, Select, TextField, Typography, Stack, ToggleButton, ToggleButtonGroup } from "@mui/material";
 import { useContext, useEffect, useRef, useState } from "react";
-import { AnalysedBox, addCopy, alignCopy, alignmentFor, assignObject, clearSource, createVersion, EditionOp, KeeperAssignment, Millimeters, mm, nameCopy, ObjectAssumption, PaperSpeed, paperSpeedOfSpencerAnn, readFromPhillipsEroll, readFromSpencerBar, readFromStanfordAton, readSpencerAnn, Edition, RollCopy, Seconds, SourceKind, sourceLabels, stateSource, systemOf, TrackerBar, welteLicensee, welteT100 } from "linked-rolls";
+import { AnalysedBox, addCopy, alignCopy, alignmentFor, assignObject, clearSource, createVersion, EditionOp, KeeperAssignment, Millimeters, mm, nameCopy, ObjectAssumption, PaperSpeed, paperSpeedOfSpencerAnn, pixelsPerInch, readFromPhillipsEroll, readFromSpencerBar, readFromStanfordAton, readSpencerAnn, Edition, RollCopy, Seconds, SourceKind, sourceLabels, stateSource, systemOf, TrackerBar, welteLicensee, welteT100 } from "linked-rolls";
 import { paperAt, WELTE_SPOOL } from "welte-mignon-emulator";
 import { EditionContext } from "../edition/EditionContext";
 import { useSnackbar } from "../desk/SnackbarContext";
@@ -11,6 +11,7 @@ import { noSpeed, PaperSpeedFields, paperSpeedOf, SpeedInput, speedInputOf, Syst
 import { featureSourceOf, noSource, SourceFields, SourceInput, sourceInputOf } from "./SourceFields";
 import { ReservationList } from "../accounts/Reservations";
 import { CarriedVersions } from "./CarriedVersions";
+import { assumedResolution } from "../facsimile/scanResolution";
 import { isScanFile, progressLabel, readScan, scanFileOf, scanKindOf, scanSourceOf } from "../scan/scanCopy";
 import type { CisOrientation } from "../scan/cis";
 import type { AnalysisProgress } from "../scan/rollImageParser";
@@ -152,6 +153,16 @@ export const prefilledSourceKind = (mode: ReadMode, files: readonly File[], url:
     return read && !read.name.endsWith('.mid') ? 'analysis' : ''
 }
 
+type ScanResolution = RollCopy['measurements']['scanResolution']
+
+/** The resolution stated along the roll, keeping any belief the measurement carries. */
+export const statedResolution = (text: string, before?: ScanResolution): ScanResolution => {
+    const value = Number(text)
+    if (!Number.isFinite(value) || value <= 0) return undefined
+    if (before?.value === value) return before
+    return { ...before, value: pixelsPerInch(value), unit: 'px/in' }
+}
+
 /** A heading over a group of fields. */
 const Section = ({ title }: { title: string }) => (
     <Typography variant='overline' color='text.secondary' sx={{ lineHeight: 1.5 }}>{title}</Typography>
@@ -168,6 +179,7 @@ export const RollCopyDialog = ({ open, copy, onClose, onDone }: RollCopyDialogPr
     const [keeper, setKeeper] = useState('')
     const [keeperAuthority, setKeeperAuthority] = useState('')
     const [copySiglum, setCopySiglum] = useState('')
+    const [resolutionText, setResolutionText] = useState('')
     const [system, setSystem] = useState<TrackerBar>(editionBar)
     const [speed, setSpeed] = useState<SpeedInput>(noSpeed)
     const [speedTyped, setSpeedTyped] = useState(false)
@@ -196,6 +208,7 @@ export const RollCopyDialog = ({ open, copy, onClose, onDone }: RollCopyDialogPr
         setKeeper(copy.keeper?.name ?? '')
         setKeeperAuthority(copy.keeper?.sameAs[0] ?? '')
         setCopySiglum(copy.siglum ?? '')
+        setResolutionText(String(copy.measurements.scanResolution?.value ?? ''))
         setSource(sourceInputOf(copy.readFrom))
     }, [copy])
 
@@ -205,6 +218,7 @@ export const RollCopyDialog = ({ open, copy, onClose, onDone }: RollCopyDialogPr
             setKeeper(copy?.keeper?.name ?? '')
             setKeeperAuthority(copy?.keeper?.sameAs[0] ?? '')
             setCopySiglum(copy?.siglum ?? '')
+            setResolutionText(String(copy?.measurements.scanResolution?.value ?? ''))
             setSystem(editionBar)
             setSpeed(noSpeed)
             setSpeedTyped(false)
@@ -298,8 +312,11 @@ export const RollCopyDialog = ({ open, copy, onClose, onDone }: RollCopyDialogPr
         return !speedTyped && suggestion ? adopted(suggestion) : assignObject(paperSpeed)
     }
 
+    const resolution = statedResolution(resolutionText, copy?.measurements.scanResolution)
+    const invalidResolution = resolutionText.trim() !== '' && !resolution
+
     const handleUpload = async () => {
-        if (!edition) return
+        if (!edition || invalidResolution) return
 
         // A copy already in the edition is described again without
         // reading its file in again.
@@ -314,6 +331,8 @@ export const RollCopyDialog = ({ open, copy, onClose, onDone }: RollCopyDialogPr
                     if (!edited) return
                     if (keeperOfCopy) edited.keeper = keeperOfCopy
                     else delete edited.keeper
+                    if (resolution) edited.measurements.scanResolution = resolution
+                    else delete edited.measurements.scanResolution
                 }
             ))
             onDone?.(copy.id)
@@ -580,6 +599,19 @@ export const RollCopyDialog = ({ open, copy, onClose, onDone }: RollCopyDialogPr
                                 placeholder='e. g. https://d-nb.info/gnd/…'
                                 label='Authority record of the institution (GND, Wikidata, ISIL)'
                             />
+                            {copy && (
+                                <TextField
+                                    size='small'
+                                    label='Scan resolution (px/in)'
+                                    value={resolutionText}
+                                    onChange={event => setResolutionText(event.target.value)}
+                                    slotProps={{ htmlInput: { inputMode: 'decimal' } }}
+                                    error={invalidResolution}
+                                    helperText={invalidResolution
+                                        ? 'Enter a number greater than zero or leave the field blank.'
+                                        : `Along the roll. Leave blank to use ${assumedResolution} px/in.`}
+                                />
+                            )}
                         </Stack>
 
                         {!copy && (
@@ -639,7 +671,7 @@ export const RollCopyDialog = ({ open, copy, onClose, onDone }: RollCopyDialogPr
                 <Button onClick={close} disabled={loading && !progress}>Cancel</Button>
                 <Button
                     variant='contained'
-                    disabled={loading}
+                    disabled={loading || invalidResolution}
                     onClick={() => void handleUpload()}
                     startIcon={loading ? <CircularProgress size={16} /> : undefined}
                 >
