@@ -1,12 +1,44 @@
 import { describe, expect, it } from 'vitest'
 import { write } from 'midifile-ts'
-import { featuresOf, mm, RollCopy, seconds, systemOf, welteT100 } from 'linked-rolls'
-import { addingCopy, isRollFile, placeOnPaper, prefilledSourceKind, readEroll, suggestedPlacement } from './RollCopyDialog'
+import { featuresOf, mm, pixelsPerInch, RollCopy, seconds, systemOf, welteT100 } from 'linked-rolls'
+import { addingCopy, isRollFile, placeOnPaper, prefilledSourceKind, readEroll, statedResolution, suggestedPlacement } from './RollCopyDialog'
 import { emptyEdition } from '../edition/EditionContext'
 import { editionReducer, editionState } from '../edition/editionReducer'
 import { hole } from '../edition/editionFixture'
 
 const named = (name: string) => new File([], name)
+
+describe('the resolution stated for a copy', () => {
+    const imported = {
+        value: pixelsPerInch(300.25),
+        unit: 'px/in',
+        '@annotation': {
+            id: 'measurement',
+            belief: { type: 'belief', id: 'reading', certainty: 'likely', reasons: [] }
+        }
+    } satisfies RollCopy['measurements']['scanResolution']
+
+    it('leaves the assumed resolution unstated on an empty field, including when cleared', () => {
+        expect(statedResolution('')).toBeUndefined()
+        expect(statedResolution('  ', imported)).toBeUndefined()
+    })
+
+    it('states positive fractional pixels per inch without rounding', () => {
+        expect(statedResolution(' 599.75 ')).toEqual({ value: pixelsPerInch(599.75), unit: 'px/in' })
+    })
+
+    it('keeps the measurement and its belief when editing an imported copy', () => {
+        expect(statedResolution('300.250', imported)).toBe(imported)
+        expect(statedResolution('600', imported)).toEqual({ ...imported, value: pixelsPerInch(600) })
+        expect(imported.value).toBe(300.25)
+    })
+
+    it('reads no resolution from zero, a negative number, incomplete text or an infinite value', () => {
+        for (const text of ['0', '-1', '.', '300px', 'NaN', 'Infinity', '1e999']) {
+            expect(statedResolution(text)).toBeUndefined()
+        }
+    })
+})
 
 describe('the files the dialog reads a roll from', () => {
     it('takes an analysis, a Spencer e-roll and a Phillips e-roll', () => {
